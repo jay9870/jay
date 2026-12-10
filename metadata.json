@@ -1,0 +1,6 @@
+{
+  "name": "DDEAL — Diamond, Gem & Jewellery",
+  "description": "B2B wholesale diamond, colored gemstone, and certified jewellery trade platform with 4Cs search, memo consignments, active holds, offers, and KYC verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

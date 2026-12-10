@@ -1,0 +1,504 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KYC Verification — Diamond Deal LLC</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#005C55',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F766E',
+        'light-on-primary-container': '#A3FAEF',
+        'light-secondary': '#466460',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C5E6E1',
+        'light-on-secondary-container': '#4A6864',
+        'light-tertiary': '#A50710',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#C92926',
+        'light-on-tertiary-container': '#FFE4E0',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FFFFFF',
+        'light-on-background': '#181C1C',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#D7DBD9',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F4F7F6',
+        'light-surface-container': '#ECEFED',
+        'light-surface-container-high': '#E4E8E6',
+        'light-surface-container-highest': '#DCE0DE',
+        'light-on-surface': '#181C1C',
+        'light-surface-variant': '#D9E5E2',
+        'light-on-surface-variant': '#3E4947',
+        'light-outline': '#6E7977',
+        'light-outline-variant': '#BDC9C6',
+        'light-inverse-surface': '#2D3130',
+        'light-inverse-on-surface': '#EEF1F0',
+        'light-inverse-primary': '#80D5CB',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#80D5CB',
+        'dark-on-primary': '#003733',
+        'dark-primary-container': '#0F766E',
+        'dark-on-primary-container': '#A3FAEF',
+        'dark-secondary': '#ACCDC8',
+        'dark-on-secondary': '#173532',
+        'dark-secondary-container': '#304E4B',
+        'dark-on-secondary-container': '#9EBFBA',
+        'dark-tertiary': '#FFB4AB',
+        'dark-on-tertiary': '#690005',
+        'dark-tertiary-container': '#C92926',
+        'dark-on-tertiary-container': '#FFE4E0',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101414',
+        'dark-on-background': '#E0E3E1',
+        'dark-surface': '#101414',
+        'dark-surface-dim': '#101414',
+        'dark-surface-bright': '#363A39',
+        'dark-surface-container-lowest': '#0B0F0E',
+        'dark-surface-container-low': '#181C1C',
+        'dark-surface-container': '#1C2020',
+        'dark-surface-container-high': '#262B2A',
+        'dark-surface-container-highest': '#313635',
+        'dark-on-surface': '#E0E3E1',
+        'dark-surface-variant': '#3E4947',
+        'dark-on-surface-variant': '#BDC9C6',
+        'dark-outline': '#889391',
+        'dark-outline-variant': '#3E4947',
+        'dark-inverse-surface': '#E0E3E1',
+        'dark-inverse-on-surface': '#2D3130',
+        'dark-inverse-primary': '#006A63',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Fraunces"', 'sans-serif'],
+        'headline': ['"Fraunces"', 'sans-serif'],
+        'title': ['"Work Sans"', 'sans-serif'],
+        'body': ['"Work Sans"', 'sans-serif'],
+        'label': ['"Work Sans"', 'sans-serif'],
+        'mono': ['"Roboto Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['40px', { lineHeight: '46px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['34px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.25px', fontWeight: '500' }],
+        'mono-md': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&amp;family=Roboto+Mono:wght@400;500&amp;family=Work+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+
+  <div class="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col">
+
+    <!-- Contextual Header -->
+    <header class="sticky top-0 z-20 bg-light-surface border-b border-light-outline-variant px-page-margin py-3 flex items-center gap-3">
+      <a href="../auth-login/Login.html" aria-label="Back to Sign In" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">arrow_back</span>
+      </a>
+      <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-light-on-surface">KYC Verification</h1>
+    </header>
+
+    <main class="flex-1 px-page-margin py-5 flex flex-col gap-gutter-lg">
+
+      <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">
+        Create your trade account with Diamond Deal LLC. Fields marked <span class="text-light-error font-medium">*</span> are compulsory. You can sign in once an admin approves your KYC.
+      </p>
+
+      <!-- Account Type Switcher -->
+      <div class="grid grid-cols-2 gap-1 rounded-md border border-light-outline-variant bg-light-surface-container-low p-1" role="tablist" aria-label="KYC application type">
+        <button type="button" role="tab" aria-selected="true" data-kyc-tab="customer" class="kyc-type-tab py-2 rounded font-label text-label-md bg-light-primary text-light-on-primary text-center">Customer</button>
+        <button type="button" role="tab" aria-selected="false" data-kyc-tab="company" class="kyc-type-tab py-2 rounded font-label text-label-md text-light-on-surface-variant text-center">Company</button>
+      </div>
+
+      <form id="kyc-form" class="flex flex-col gap-gutter-lg">
+
+        <!-- Customer KYC Panel -->
+        <div id="kyc-panel-customer" class="flex flex-col gap-gutter-lg">
+          <section aria-label="Customer details" class="rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Customer Information</h2>
+
+            <div class="flex flex-col gap-1">
+              <label for="cust-name" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Full Name <span class="text-light-error">*</span></label>
+              <input id="cust-name" type="text" required data-req-group="customer" placeholder="Enter your full name" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="cust-id" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Emirates ID / Passport <span class="text-light-error">*</span></label>
+                <input id="cust-id" type="text" required data-req-group="customer" placeholder="784-1990-0000000-1" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="cust-city" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">City &amp; Country <span class="text-light-error">*</span></label>
+                <input id="cust-city" type="text" required data-req-group="customer" placeholder="Dubai, UAE" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="cust-phone" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp <span class="text-light-error">*</span></label>
+                <input id="cust-phone" type="tel" required data-req-group="customer" placeholder="+971 50 000 0000" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="cust-email" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Email Address <span class="text-light-error">*</span></label>
+                <input id="cust-email" type="email" required data-req-group="customer" placeholder="buyer@email.com" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+          </section>
+
+          <section aria-label="Customer KYC documents" class="rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Customer Documents</h2>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">PDF or JPG</span>
+            </div>
+
+            <label class="rounded border border-dashed border-light-outline bg-light-surface-container-low p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-light-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">badge</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Emirates ID / Passport Copy <span class="text-light-error">*</span></span>
+                  <span id="file-label-cust-id" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Tap to upload ID</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary shrink-0">Upload</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only kyc-file-input" data-target="file-label-cust-id">
+            </label>
+
+            <label class="rounded border border-dashed border-light-outline bg-light-surface-container-low p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-light-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">home_pin</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Proof of Address <span class="text-light-error">*</span></span>
+                  <span id="file-label-cust-addr" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Tap to upload address proof</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary shrink-0">Upload</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only kyc-file-input" data-target="file-label-cust-addr">
+            </label>
+          </section>
+        </div>
+
+        <!-- Company KYC Panel -->
+        <div id="kyc-panel-company" class="hidden flex-col gap-gutter-lg">
+          <section aria-label="Company details" class="rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+            <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Company Information</h2>
+
+            <div class="flex flex-col gap-1">
+              <label for="kyc-company" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Company Legal Name <span class="text-light-error">*</span></label>
+              <input id="kyc-company" type="text" data-req-group="company" placeholder="e.g. Al Noor Jewels Trading LLC" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="kyc-license" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Trade License No. <span class="text-light-error">*</span></label>
+                <input id="kyc-license" type="text" data-req-group="company" placeholder="CN-4920184" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="kyc-city" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">City &amp; Country <span class="text-light-error">*</span></label>
+                <input id="kyc-city" type="text" data-req-group="company" placeholder="Dubai, UAE" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <label for="kyc-contact" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Authorized Buyer Name <span class="text-light-error">*</span></label>
+              <input id="kyc-contact" type="text" data-req-group="company" placeholder="Full name of signatory" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="flex flex-col gap-1">
+                <label for="kyc-phone" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp <span class="text-light-error">*</span></label>
+                <input id="kyc-phone" type="tel" data-req-group="company" placeholder="+971 50 000 0000" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+              <div class="flex flex-col gap-1">
+                <label for="kyc-email" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Business Email <span class="text-light-error">*</span></label>
+                <input id="kyc-email" type="email" data-req-group="company" placeholder="buyer@company.ae" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+          </section>
+
+          <section aria-label="Company KYC documents" class="rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-2">
+              <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Company Documents</h2>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">PDF or JPG</span>
+            </div>
+
+            <label class="rounded border border-dashed border-light-outline bg-light-surface-container-low p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-light-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">upload_file</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Trade License / Incorporation <span class="text-light-error">*</span></span>
+                  <span id="file-label-license" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Tap to upload document</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary shrink-0">Upload</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only kyc-file-input" data-target="file-label-license">
+            </label>
+
+            <label class="rounded border border-dashed border-light-outline bg-light-surface-container-low p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-light-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">badge</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Signatory ID / Passport <span class="text-light-error">*</span></span>
+                  <span id="file-label-id" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Tap to upload ID</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary shrink-0">Upload</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only kyc-file-input" data-target="file-label-id">
+            </label>
+
+            <label class="rounded border border-dashed border-light-outline bg-light-surface-container-low p-3 flex items-center justify-between gap-3 cursor-pointer hover:bg-light-surface-container">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">receipt_long</span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">VAT / Tax Certificate <span class="text-light-error">*</span></span>
+                  <span id="file-label-vat" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Tap to upload tax certificate</span>
+                </div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-primary shrink-0">Upload</span>
+              <input type="file" accept=".pdf,.jpg,.jpeg,.png" class="sr-only kyc-file-input" data-target="file-label-vat">
+            </label>
+          </section>
+        </div>
+
+        <!-- Create Login Credentials -->
+        <section aria-label="Create login credentials" class="rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+          <h2 data-design-text-token="title-md" class="font-body text-title-md text-light-on-surface">Create Login Credentials</h2>
+
+          <div class="flex flex-col gap-1">
+            <label for="signup-userid" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">User ID <span class="text-light-error">*</span></label>
+            <input id="signup-userid" type="text" required autocomplete="username" placeholder="Choose your User ID" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1">
+              <label for="signup-password" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Password <span class="text-light-error">*</span></label>
+              <input id="signup-password" type="password" required minlength="6" autocomplete="new-password" placeholder="Min. 6 chars" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+            </div>
+            <div class="flex flex-col gap-1">
+              <label for="signup-confirm-password" data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">Confirm Password <span class="text-light-error">*</span></label>
+              <input id="signup-confirm-password" type="password" required minlength="6" autocomplete="new-password" placeholder="Re-enter password" class="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-0">
+            </div>
+          </div>
+        </section>
+
+        <div id="kyc-error" class="hidden rounded-md border border-light-error bg-light-error-container p-3 flex items-start gap-2">
+          <span class="material-symbols-outlined text-title-md text-light-error shrink-0" aria-hidden="true">error</span>
+          <p id="kyc-error-text" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-error-container"></p>
+        </div>
+
+        <button type="submit" class="w-full py-2.5 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+          Submit KYC Application
+        </button>
+
+        <div id="kyc-success" class="hidden rounded-md border border-light-primary bg-light-surface-container-low p-3 flex items-start gap-2.5">
+          <span class="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">verified_user</span>
+          <div class="flex flex-col gap-0.5">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface">Application Received — Pending Admin Approval</span>
+            <p id="kyc-success-text" data-design-text-token="label-sm" class="font-body text-label-sm text-light-on-surface-variant">Your User ID has been created. You can sign in with your password once an admin approves your account.</p>
+          </div>
+        </div>
+
+      </form>
+
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const i18n = {
+        en: { dir: 'ltr' },
+        ar: { dir: 'rtl', 'KYC Verification': 'التحقق KYC', 'Customer': 'عميل', 'Company': 'شركة', 'Customer Information': 'معلومات العميل', 'Customer Documents': 'مستندات العميل', 'Company Information': 'معلومات الشركة', 'Company Documents': 'مستندات الشركة', 'Full Name': 'الاسم الكامل', 'Emirates ID / Passport': 'الهوية الإماراتية / الجواز', 'City & Country': 'المدينة والدولة', 'Phone / WhatsApp': 'الهاتف / واتساب', 'Email Address': 'البريد الإلكتروني', 'Company Legal Name': 'الاسم القانوني للشركة', 'Trade License No.': 'رقم الرخصة التجارية', 'Authorized Buyer Name': 'اسم المشتري المفوض', 'Business Email': 'بريد العمل', 'Upload': 'رفع', 'Submit KYC Application': 'إرسال طلب KYC' },
+        hi: { dir: 'ltr', 'KYC Verification': 'KYC सत्यापन', 'Customer': 'ग्राहक', 'Company': 'कंपनी', 'Customer Information': 'ग्राहक जानकारी', 'Customer Documents': 'ग्राहक दस्तावेज़', 'Company Information': 'कंपनी जानकारी', 'Company Documents': 'कंपनी दस्तावेज़', 'Full Name': 'पूरा नाम', 'Emirates ID / Passport': 'एमीरेट्स आईडी / पासपोर्ट', 'City & Country': 'शहर और देश', 'Phone / WhatsApp': 'फ़ोन / व्हाट्सएप', 'Email Address': 'ईमेल पता', 'Company Legal Name': 'कंपनी का नाम', 'Trade License No.': 'ट्रेड लाइसेंस नंबर', 'Authorized Buyer Name': 'अधिकृत खरीदार का नाम', 'Business Email': 'बिज़नेस ईमेल', 'Upload': 'अपलोड', 'Submit KYC Application': 'KYC आवेदन जमा करें' },
+        zh: { dir: 'ltr', 'KYC Verification': 'KYC 认证', 'Customer': '个人客户', 'Company': '公司', 'Customer Information': '客户信息', 'Customer Documents': '客户文件', 'Company Information': '公司信息', 'Company Documents': '公司文件', 'Full Name': '全名', 'Emirates ID / Passport': '阿联酋身份证 / 护照', 'City & Country': '城市与国家', 'Phone / WhatsApp': '电话 / WhatsApp', 'Email Address': '电子邮箱', 'Company Legal Name': '公司法定名称', 'Trade License No.': '营业执照号', 'Authorized Buyer Name': '授权买家姓名', 'Business Email': '公司邮箱', 'Upload': '上传', 'Submit KYC Application': '提交 KYC 申请' }
+      };
+
+      let lang = 'en';
+      try {
+        lang = new URLSearchParams(window.location.search).get('lang') || localStorage.getItem('ddeal_lang') || 'en';
+      } catch (e) {}
+      const dict = i18n[lang] || i18n.en;
+      document.documentElement.setAttribute('dir', dict.dir);
+      document.documentElement.setAttribute('lang', lang);
+      if (lang !== 'en') {
+        document.querySelectorAll('h1, h2, span, label, button').forEach((el) => {
+          if (el.children.length === 0) {
+            const t = el.textContent.trim();
+            if (dict[t]) el.textContent = dict[t];
+          }
+        });
+        document.querySelectorAll('a[href$=".html"]').forEach((a) => {
+          const base = a.getAttribute('href').split('?')[0];
+          a.setAttribute('href', `${base}?lang=${lang}`);
+        });
+      }
+
+      const tabs = document.querySelectorAll('.kyc-type-tab');
+      const customerPanel = document.getElementById('kyc-panel-customer');
+      const companyPanel = document.getElementById('kyc-panel-company');
+      let currentMode = 'customer';
+
+      const syncRequiredByTab = (mode) => {
+        document.querySelectorAll('[data-req-group="customer"]').forEach((el) => {
+          el.required = mode === 'customer';
+        });
+        document.querySelectorAll('[data-req-group="company"]').forEach((el) => {
+          el.required = mode === 'company';
+        });
+      };
+      syncRequiredByTab('customer');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const mode = tab.getAttribute('data-kyc-tab') || 'customer';
+          currentMode = mode;
+          tabs.forEach((t) => {
+            const active = t === tab;
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+            t.classList.toggle('bg-light-primary', active);
+            t.classList.toggle('text-light-on-primary', active);
+            t.classList.toggle('text-light-on-surface-variant', !active);
+          });
+          if (customerPanel && companyPanel) {
+            const showCustomer = mode === 'customer';
+            customerPanel.classList.toggle('hidden', !showCustomer);
+            customerPanel.classList.toggle('flex', showCustomer);
+            companyPanel.classList.toggle('hidden', showCustomer);
+            companyPanel.classList.toggle('flex', !showCustomer);
+          }
+          syncRequiredByTab(mode);
+        });
+      });
+
+      document.querySelectorAll('.kyc-file-input').forEach((input) => {
+        input.addEventListener('change', () => {
+          const targetId = input.getAttribute('data-target');
+          const label = targetId ? document.getElementById(targetId) : null;
+          if (label && input.files && input.files.length > 0) {
+            label.textContent = input.files[0].name;
+          }
+        });
+      });
+
+      const form = document.getElementById('kyc-form');
+      const success = document.getElementById('kyc-success');
+      const successText = document.getElementById('kyc-success-text');
+      const errorBox = document.getElementById('kyc-error');
+      const errorText = document.getElementById('kyc-error-text');
+
+      if (form && success) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          if (errorBox) errorBox.classList.add('hidden');
+          success.classList.add('hidden');
+
+          if (!form.reportValidity()) return;
+
+          const userId = (document.getElementById('signup-userid')?.value || '').trim();
+          const password = document.getElementById('signup-password')?.value || '';
+          const confirmPw = document.getElementById('signup-confirm-password')?.value || '';
+
+          if (password !== confirmPw) {
+            if (errorText && errorBox) {
+              errorText.textContent = 'Passwords do not match. Please re-enter the same password.';
+              errorBox.classList.remove('hidden');
+            }
+            return;
+          }
+
+          let list = [];
+          try { list = JSON.parse(localStorage.getItem('ddeal_registered_users') || '[]'); } catch (err) {}
+          if (list.some((u) => u.userId.toLowerCase() === userId.toLowerCase())) {
+            if (errorText && errorBox) {
+              errorText.textContent = 'This User ID is already registered. Please choose another User ID.';
+              errorBox.classList.remove('hidden');
+            }
+            return;
+          }
+
+          const name = currentMode === 'customer'
+            ? (document.getElementById('cust-name')?.value || '').trim()
+            : (document.getElementById('kyc-company')?.value || '').trim();
+          const city = currentMode === 'customer'
+            ? (document.getElementById('cust-city')?.value || '').trim()
+            : (document.getElementById('kyc-city')?.value || '').trim();
+          const phone = currentMode === 'customer'
+            ? (document.getElementById('cust-phone')?.value || '').trim()
+            : (document.getElementById('kyc-phone')?.value || '').trim();
+          const email = currentMode === 'customer'
+            ? (document.getElementById('cust-email')?.value || '').trim()
+            : (document.getElementById('kyc-email')?.value || '').trim();
+
+          list.push({ userId, password, type: currentMode, name, city, phone, email, status: 'Pending' });
+          try { localStorage.setItem('ddeal_registered_users', JSON.stringify(list)); } catch (err) {}
+
+          if (successText) {
+            successText.textContent = `User ID "${userId}" has been created. You can sign in with your password once an admin approves your account.`;
+          }
+          success.classList.remove('hidden');
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

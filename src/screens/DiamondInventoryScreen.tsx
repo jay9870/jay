@@ -28,6 +28,7 @@ export const DiamondInventoryScreen: React.FC = () => {
     getBuyerDiamondPricing,
     activeBuyerFeedPermission,
     isItemAllowedForBuyer,
+    removeStockItem,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
@@ -37,6 +38,7 @@ export const DiamondInventoryScreen: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'memo'>('all');
   const [sortMode, setSortMode] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
   const [showAllIgnoreCriteria, setShowAllIgnoreCriteria] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   useEffect(() => {
     setSearchQuery(diamondCriteria.query || '');
@@ -413,7 +415,57 @@ export const DiamondInventoryScreen: React.FC = () => {
                       )}
                     </div>
 
-                    {isAdmin || (isBuyer && !perm.allowTradeActions) ? (
+                    {isAdmin ? (
+                      <div className="flex items-center gap-gutter-sm">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedDiamondId(stone.id);
+                            navigateTo('diamond-detail');
+                          }}
+                          className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md hover:border-light-primary"
+                        >
+                          View Stock Details
+                        </button>
+                        {confirmRemoveId === stone.id ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                removeStockItem({
+                                  category: 'diamonds',
+                                  id: stone.id,
+                                  stockId: stone.stockId,
+                                });
+                                setConfirmRemoveId(null);
+                              }}
+                              className="px-2.5 py-2 rounded bg-light-error text-white font-label text-label-sm"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveId(null)}
+                              className="px-2.5 py-2 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            aria-label={`Remove ${stone.stockId}`}
+                            onClick={() => setConfirmRemoveId(stone.id)}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded border border-light-error/40 bg-light-surface text-light-error font-label text-label-md hover:bg-light-error-container/20 shrink-0"
+                          >
+                            <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+                              delete_outline
+                            </span>
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+                    ) : isBuyer && !perm.allowTradeActions ? (
                       <button
                         type="button"
                         onClick={() => {

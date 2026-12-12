@@ -21,6 +21,7 @@ export const CustomerProfileScreen: React.FC = () => {
   const {
     profile,
     updateProfile,
+    updateUserPassword,
     kycDocs,
     renewKycDoc,
     memos,
@@ -35,30 +36,30 @@ export const CustomerProfileScreen: React.FC = () => {
     navigateTo,
     setChatOpen,
     signOut,
-    activeBuyerMarkup,
-    activeBuyerFeedPermission,
-    supplierFeeds,
     t,
     showToast,
   } = useApp();
 
-  const formatMarkupPct = (val: number) =>
-    `${val > 0 ? '+' : ''}${Number.isInteger(val) ? val : val.toFixed(1)}%`;
-
-  const previewDiamondUsd = Math.round(10000 * (1 + activeBuyerMarkup.diamonds / 100));
-
+  const isIndividual = profile.accountType === 'Customer';
   const [modal, setModal] = useState<ActiveSettingModal>(null);
   const [twoFaEnabled, setTwoFaEnabled] = useState(true);
   const [pushAlerts, setPushAlerts] = useState(true);
   const [emailAlerts, setEmailAlerts] = useState(true);
 
   const [draftName, setDraftName] = useState(profile.name);
+  const [draftCompanyName, setDraftCompanyName] = useState(profile.companyName || '');
   const [draftPhone, setDraftPhone] = useState(profile.phone);
   const [draftEmail, setDraftEmail] = useState(profile.email);
+  const [draftIdNumber, setDraftIdNumber] = useState(profile.idNumber || '');
+  const [draftCityCountry, setDraftCityCountry] = useState(profile.cityCountry || profile.hubs || '');
+  const [draftHubs, setDraftHubs] = useState(profile.hubs || '');
+  const [draftGst, setDraftGst] = useState(profile.gst || '');
+  const [draftPan, setDraftPan] = useState(profile.pan || '');
   const [draftAddress, setDraftAddress] = useState(profile.bourseAddress);
   const [draftQc, setDraftQc] = useState(profile.defaultQc);
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
+  const [pwdError, setPwdError] = useState<string | null>(null);
 
   const expiredDoc = kycDocs.find((d) => d.expiryStatus === 'Expired');
   const expiredCount = kycDocs.filter((d) => d.expiryStatus === 'Expired').length;
@@ -75,17 +76,26 @@ export const CustomerProfileScreen: React.FC = () => {
 
   const openModal = (which: ActiveSettingModal) => {
     setDraftName(profile.name);
+    setDraftCompanyName(profile.companyName || '');
     setDraftPhone(profile.phone);
     setDraftEmail(profile.email);
+    setDraftIdNumber(profile.idNumber || '');
+    setDraftCityCountry(profile.cityCountry || profile.hubs || '');
+    setDraftHubs(profile.hubs || '');
+    setDraftGst(profile.gst || '');
+    setDraftPan(profile.pan || '');
     setDraftAddress(profile.bourseAddress);
     setDraftQc(profile.defaultQc);
+    setCurrentPwd('');
+    setNewPwd('');
+    setPwdError(null);
     setModal(which);
   };
 
   return (
     <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col pb-24">
       <AppHeader
-        subtitle={`Buyer Profile · ${profile.accountType || 'Customer'}`}
+        subtitle={isIndividual ? 'Buyer Profile · Individual' : `Buyer Profile · ${profile.accountType || 'Company'}`}
         showProfileButton={false}
         showSettingsButton={true}
       />
@@ -113,11 +123,13 @@ export const CustomerProfileScreen: React.FC = () => {
                     verified
                   </span>
                 </div>
-                <span className="font-body text-label-sm text-light-on-surface-variant truncate">
-                  {profile.companyName}
-                </span>
+                {!isIndividual && profile.companyName && (
+                  <span className="font-body text-label-sm text-light-on-surface-variant truncate">
+                    {profile.companyName}
+                  </span>
+                )}
                 <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                  ID: {profile.tradeId} · Buyer ({profile.accountType || 'Company'})
+                  ID: {profile.tradeId} · {isIndividual ? 'Individual Buyer' : `Buyer (${profile.accountType || 'Company'})`}
                 </span>
               </div>
             </div>
@@ -128,14 +140,20 @@ export const CustomerProfileScreen: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-light-surface-container">
             <div className="flex flex-col">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Credit Line</span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                {isIndividual ? 'Account Type' : 'Credit Line'}
+              </span>
               <span className="font-mono text-mono-md text-light-on-surface tabular-nums">
-                {profile.creditLine}
+                {isIndividual ? 'Individual Buyer' : profile.creditLine}
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Primary Hub</span>
-              <span className="font-label text-label-md text-light-on-surface">{profile.hubs}</span>
+              <span className="font-label text-label-sm text-light-on-surface-variant">
+                {isIndividual ? 'City & Country' : 'Primary Hub'}
+              </span>
+              <span className="font-label text-label-md text-light-on-surface">
+                {isIndividual ? profile.cityCountry || profile.hubs : profile.hubs}
+              </span>
             </div>
           </div>
 
@@ -177,127 +195,6 @@ export const CustomerProfileScreen: React.FC = () => {
           </div>
         </section>
 
-        {/* Trade Price Markup (Admin-Configured Customer Pricing) */}
-        <section
-          aria-label="Customer price markup"
-          className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-gutter-sm"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
-                percent
-              </span>
-              <h2 className="font-title text-title-md text-light-on-surface truncate">
-                Trade Price Markup
-              </h2>
-            </div>
-            <span
-              className={`shrink-0 px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                activeBuyerMarkup.matched && activeBuyerMarkup.approved
-                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                  : activeBuyerMarkup.matched
-                    ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                    : 'bg-light-surface-container-low text-light-on-surface-variant border border-light-outline-variant'
-              }`}
-            >
-              {activeBuyerMarkup.matched && activeBuyerMarkup.approved
-                ? 'Active Rule'
-                : activeBuyerMarkup.matched
-                  ? 'Pending Admin'
-                  : 'Standard (0%)'}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded bg-light-surface-container-low border border-light-surface-container px-2.5 py-2 flex flex-col gap-0.5">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Diamonds</span>
-              <span className="font-mono text-mono-md text-light-primary tabular-nums">
-                {formatMarkupPct(activeBuyerMarkup.diamonds)}
-              </span>
-            </div>
-            <div className="rounded bg-light-surface-container-low border border-light-surface-container px-2.5 py-2 flex flex-col gap-0.5">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Gems</span>
-              <span className="font-mono text-mono-md text-light-primary tabular-nums">
-                {formatMarkupPct(activeBuyerMarkup.gems)}
-              </span>
-            </div>
-            <div className="rounded bg-light-surface-container-low border border-light-surface-container px-2.5 py-2 flex flex-col gap-0.5">
-              <span className="font-label text-label-sm text-light-on-surface-variant">Jewellery</span>
-              <span className="font-mono text-mono-md text-light-primary tabular-nums">
-                {formatMarkupPct(activeBuyerMarkup.jewellery)}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded bg-light-surface-container-low px-3 py-2 flex items-center justify-between text-label-sm">
-            <span className="font-body text-light-on-surface-variant">
-              $10,000 Base Diamond
-            </span>
-            <span className="font-mono text-mono-md text-light-on-surface tabular-nums">
-              ${previewDiamondUsd.toLocaleString()}
-            </span>
-          </div>
-          <p className="font-body text-[11px] text-light-on-surface-variant">
-            {activeBuyerMarkup.matched && activeBuyerMarkup.approved
-              ? `Applied automatically across all catalog, detail, bag & memo prices for ${activeBuyerMarkup.clientName || profile.companyName}.`
-              : 'Set by Trade Admin in Price Markup. Base wholesale pricing is shown until an active rule is assigned.'}
-          </p>
-        </section>
-
-        {/* Allowed Feed & Data Access (Admin-Configured Per Customer) */}
-        <section
-          aria-label="Allowed feed and data access"
-          className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-gutter-sm"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
-                tune
-              </span>
-              <h2 className="font-title text-title-md text-light-on-surface truncate">
-                Allowed Feed &amp; Data Access
-              </h2>
-            </div>
-            <span className="shrink-0 px-2 py-0.5 rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-              {activeBuyerFeedPermission.allowSupplierStock
-                ? `${activeBuyerFeedPermission.allowedFeedIds.length}/${supplierFeeds.length} Feeds`
-                : 'Supplier Feeds Off'}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { label: 'Own Stock', ok: activeBuyerFeedPermission.allowOwnStock },
-              { label: 'Supplier Feeds', ok: activeBuyerFeedPermission.allowSupplierStock },
-              { label: 'Natural', ok: activeBuyerFeedPermission.allowNaturalDiamonds },
-              { label: 'Lab-Grown', ok: activeBuyerFeedPermission.allowLabGrownDiamonds },
-              { label: 'Gemstones', ok: activeBuyerFeedPermission.allowGems },
-              { label: 'Jewellery', ok: activeBuyerFeedPermission.allowJewellery },
-              { label: 'Prices', ok: activeBuyerFeedPermission.showPrice },
-              { label: 'Rap/Cash %', ok: activeBuyerFeedPermission.showRapAndCash },
-              { label: 'Lab Certs', ok: activeBuyerFeedPermission.showCertificates },
-              { label: 'Photos/360°', ok: activeBuyerFeedPermission.showMedia },
-              { label: 'Specs', ok: activeBuyerFeedPermission.showSpecs },
-              { label: 'Location', ok: activeBuyerFeedPermission.showLocation },
-              { label: 'Hold/Memo/Offer', ok: activeBuyerFeedPermission.allowTradeActions },
-            ].map((permItem) => (
-              <span
-                key={permItem.label}
-                className={`px-2 py-0.5 rounded-sm border font-label text-[11px] ${
-                  permItem.ok
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-light-surface-container-low text-light-on-surface-variant border-light-outline-variant line-through'
-                }`}
-              >
-                {permItem.label}
-              </span>
-            ))}
-          </div>
-          <p className="font-body text-[11px] text-light-on-surface-variant">
-            Configured by Admin in Supplier Feeds for {activeBuyerFeedPermission.customerName || profile.companyName}.
-          </p>
-        </section>
-
         {/* KYC Expiry & Admin Reminder */}
         <section
           aria-label="KYC expiry and admin reminder"
@@ -326,7 +223,9 @@ export const CustomerProfileScreen: React.FC = () => {
           <p className="font-body text-label-sm text-light-on-surface-variant">
             {expiredDoc
               ? `Admin Reminder: ${expiredDoc.title} expired on ${expiredDoc.expiryDate || '15 Nov 2026'}. Upload renewed document or send reminder.`
-              : 'All buyer KYC documents are active and verified.'}
+              : isIndividual
+                ? 'All individual KYC documents are active and verified.'
+                : 'All buyer KYC documents are active and verified.'}
           </p>
 
           <div className="flex flex-col divide-y divide-light-surface-container">
@@ -334,8 +233,8 @@ export const CustomerProfileScreen: React.FC = () => {
               <div key={doc.id} className="py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="font-body text-label-sm text-light-on-surface truncate">{doc.title}</p>
-                  <p className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
-                    Exp: {doc.expiryDate || '30 Jun 2027'}
+                  <p className="font-mono text-[11px] text-light-on-surface-variant truncate tabular-nums">
+                    {doc.fileName} · Exp: {doc.expiryDate || '30 Jun 2027'}
                   </p>
                 </div>
                 <span
@@ -406,24 +305,91 @@ export const CustomerProfileScreen: React.FC = () => {
           aria-label="Customer details"
           className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-gutter-sm"
         >
-          <h2 className="font-title text-title-md text-light-on-surface">Trade &amp; Contact Details</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-title text-title-md text-light-on-surface">
+              {isIndividual ? 'Personal & Contact Details' : 'Trade & Contact Details'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => openModal('personal')}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-primary hover:border-light-primary"
+            >
+              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                edit
+              </span>
+              <span>Edit</span>
+            </button>
+          </div>
           <dl className="grid grid-cols-1 gap-2 text-label-sm">
             <div className="flex items-center justify-between gap-2">
+              <dt className="font-label text-label-sm text-light-on-surface-variant">Full Name</dt>
+              <dd className="font-body text-label-sm text-light-on-surface text-right">{profile.name}</dd>
+            </div>
+            {!isIndividual && (
+              <div className="flex items-center justify-between gap-2">
+                <dt className="font-label text-label-sm text-light-on-surface-variant">Company</dt>
+                <dd className="font-body text-label-sm text-light-on-surface text-right">
+                  {profile.companyName || '—'}
+                </dd>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2">
               <dt className="font-label text-label-sm text-light-on-surface-variant">Email</dt>
-              <dd className="font-body text-label-sm text-light-on-surface">{profile.email}</dd>
+              <dd className="font-body text-label-sm text-light-on-surface text-right">{profile.email}</dd>
             </div>
             <div className="flex items-center justify-between gap-2">
               <dt className="font-label text-label-sm text-light-on-surface-variant">Phone</dt>
               <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">{profile.phone}</dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="font-label text-label-sm text-light-on-surface-variant">Trade / GST</dt>
-              <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">{profile.gst}</dd>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="font-label text-label-sm text-light-on-surface-variant">Delivery Vault</dt>
-              <dd className="font-body text-label-sm text-light-on-surface text-right">{profile.bourseAddress}</dd>
-            </div>
+            {isIndividual ? (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">
+                    Emirates ID / Passport
+                  </dt>
+                  <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">
+                    {profile.idNumber || '—'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">
+                    City &amp; Country
+                  </dt>
+                  <dd className="font-body text-label-sm text-light-on-surface text-right">
+                    {profile.cityCountry || profile.hubs}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">
+                    Delivery Address
+                  </dt>
+                  <dd className="font-body text-label-sm text-light-on-surface text-right">
+                    {profile.bourseAddress || profile.cityCountry || '—'}
+                  </dd>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">Primary Hub</dt>
+                  <dd className="font-body text-label-sm text-light-on-surface text-right">{profile.hubs || '—'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">Trade / GST</dt>
+                  <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">{profile.gst || '—'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">PAN</dt>
+                  <dd className="font-mono text-mono-sm text-light-on-surface tabular-nums">{profile.pan || '—'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt className="font-label text-label-sm text-light-on-surface-variant">Delivery Vault</dt>
+                  <dd className="font-body text-label-sm text-light-on-surface text-right">
+                    {profile.bourseAddress}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </section>
 
@@ -514,10 +480,10 @@ export const CustomerProfileScreen: React.FC = () => {
             >
               <span className="flex items-center gap-3 min-w-0">
                 <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
-                  account_balance
+                  {isIndividual ? 'badge' : 'account_balance'}
                 </span>
                 <span className="font-body text-label-md text-light-on-surface truncate">
-                  {t('Company Settings')}
+                  {isIndividual ? t('KYC Documents') : t('Company Settings')}
                 </span>
               </span>
               <span className="flex items-center gap-2 shrink-0">
@@ -617,23 +583,25 @@ export const CustomerProfileScreen: React.FC = () => {
               </span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => (userRole === 'admin' ? navigateTo('admin-profile') : openModal('users'))}
-              className="w-full px-3.5 py-3 flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container-low transition-colors"
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
-                  group
+            {(!isIndividual || userRole === 'admin') && (
+              <button
+                type="button"
+                onClick={() => (userRole === 'admin' ? navigateTo('admin-profile') : openModal('users'))}
+                className="w-full px-3.5 py-3 flex items-center justify-between gap-gutter-sm text-left hover:bg-light-surface-container-low transition-colors"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
+                    group
+                  </span>
+                  <span className="font-body text-label-md text-light-on-surface truncate">
+                    {t('User Management')}
+                  </span>
                 </span>
-                <span className="font-body text-label-md text-light-on-surface truncate">
-                  {t('User Management')}
+                <span className="material-symbols-outlined text-title-md text-light-on-surface-variant shrink-0" aria-hidden="true">
+                  chevron_right
                 </span>
-              </span>
-              <span className="material-symbols-outlined text-title-md text-light-on-surface-variant shrink-0" aria-hidden="true">
-                chevron_right
-              </span>
-            </button>
+              </button>
+            )}
 
             <button
               type="button"
@@ -736,11 +704,11 @@ export const CustomerProfileScreen: React.FC = () => {
             if (e.target === e.currentTarget) setModal(null);
           }}
         >
-          <div className="w-full max-w-md rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
+          <div className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-md border border-light-outline-variant bg-light-surface p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between pb-2 border-b border-light-surface-container">
               <h3 className="font-title text-title-md text-light-on-surface">
-                {modal === 'personal' && 'Personal Settings'}
-                {modal === 'addresses' && 'Delivery Vault Address'}
+                {modal === 'personal' && (isIndividual ? 'Edit Personal Details' : 'Edit Personal & Company Details')}
+                {modal === 'addresses' && (isIndividual ? 'Delivery Address' : 'Delivery Vault Address')}
                 {modal === 'password' && 'Password Settings'}
                 {modal === 'security' && 'Account Security'}
                 {modal === 'notifications' && 'Trade Notifications'}
@@ -760,27 +728,76 @@ export const CustomerProfileScreen: React.FC = () => {
             </div>
 
             {modal === 'personal' && (
-              <div className="flex flex-col gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (isIndividual) {
+                    updateProfile({
+                      name: draftName.trim() || profile.name,
+                      email: draftEmail.trim() || profile.email,
+                      phone: draftPhone.trim(),
+                      idNumber: draftIdNumber.trim(),
+                      cityCountry: draftCityCountry.trim(),
+                      hubs: draftCityCountry.trim() || profile.hubs,
+                      bourseAddress: draftAddress.trim(),
+                    });
+                    showToast('Personal details updated');
+                  } else {
+                    updateProfile({
+                      name: draftName.trim() || profile.name,
+                      companyName: draftCompanyName.trim() || profile.companyName,
+                      email: draftEmail.trim() || profile.email,
+                      phone: draftPhone.trim(),
+                      hubs: draftHubs.trim(),
+                      cityCountry: draftHubs.trim() || profile.cityCountry,
+                      gst: draftGst.trim(),
+                      pan: draftPan.trim(),
+                      bourseAddress: draftAddress.trim(),
+                    });
+                    showToast('Personal & company details updated');
+                  }
+                  setModal(null);
+                }}
+                className="flex flex-col gap-3"
+              >
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Full Name</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    {isIndividual ? 'Full Name' : 'Signatory / Full Name'}
+                  </span>
                   <input
                     type="text"
+                    required
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
                     className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
                   />
                 </label>
+
+                {!isIndividual && (
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">Company Name</span>
+                    <input
+                      type="text"
+                      value={draftCompanyName}
+                      onChange={(e) => setDraftCompanyName(e.target.value)}
+                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
+                    />
+                  </label>
+                )}
+
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-on-surface-variant">Email</span>
                   <input
                     type="email"
+                    required
                     value={draftEmail}
                     onChange={(e) => setDraftEmail(e.target.value)}
                     className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
                   />
                 </label>
+
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Phone</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">Phone / WhatsApp</span>
                   <input
                     type="text"
                     value={draftPhone}
@@ -788,24 +805,105 @@ export const CustomerProfileScreen: React.FC = () => {
                     className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
                   />
                 </label>
+
+                {isIndividual ? (
+                  <>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        Emirates ID / Passport
+                      </span>
+                      <input
+                        type="text"
+                        value={draftIdNumber}
+                        onChange={(e) => setDraftIdNumber(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        City &amp; Country
+                      </span>
+                      <input
+                        type="text"
+                        value={draftCityCountry}
+                        onChange={(e) => setDraftCityCountry(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        Delivery Address
+                      </span>
+                      <textarea
+                        rows={2}
+                        value={draftAddress}
+                        onChange={(e) => setDraftAddress(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Primary Hub</span>
+                      <input
+                        type="text"
+                        value={draftHubs}
+                        onChange={(e) => setDraftHubs(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                          Trade License / GST
+                        </span>
+                        <input
+                          type="text"
+                          value={draftGst}
+                          onChange={(e) => setDraftGst(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-label-sm text-light-on-surface-variant">PAN</span>
+                        <input
+                          type="text"
+                          value={draftPan}
+                          onChange={(e) => setDraftPan(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-mono text-mono-sm"
+                        />
+                      </label>
+                    </div>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">
+                        Vault / Delivery Address
+                      </span>
+                      <textarea
+                        rows={2}
+                        value={draftAddress}
+                        onChange={(e) => setDraftAddress(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
+                      />
+                    </label>
+                  </>
+                )}
+
                 <button
-                  type="button"
-                  onClick={() => {
-                    updateProfile({ name: draftName, email: draftEmail, phone: draftPhone });
-                    showToast('Personal contact details updated');
-                    setModal(null);
-                  }}
+                  type="submit"
                   className="py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md"
                 >
                   Save Changes
                 </button>
-              </div>
+              </form>
             )}
 
             {modal === 'addresses' && (
               <div className="flex flex-col gap-3">
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Primary Vault Delivery</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    {isIndividual ? 'Primary Delivery Address' : 'Primary Vault Delivery'}
+                  </span>
                   <textarea
                     rows={3}
                     value={draftAddress}
@@ -817,18 +915,37 @@ export const CustomerProfileScreen: React.FC = () => {
                   type="button"
                   onClick={() => {
                     updateProfile({ bourseAddress: draftAddress });
-                    showToast('Delivery vault address saved');
+                    showToast(isIndividual ? 'Delivery address saved' : 'Delivery vault address saved');
                     setModal(null);
                   }}
                   className="py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md"
                 >
-                  Update Vault Address
+                  {isIndividual ? 'Update Delivery Address' : 'Update Vault Address'}
                 </button>
               </div>
             )}
 
             {modal === 'password' && (
-              <div className="flex flex-col gap-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const res = updateUserPassword(currentPwd, newPwd);
+                  if (!res.ok) {
+                    setPwdError(res.error || 'Could not update password');
+                    return;
+                  }
+                  setPwdError(null);
+                  setCurrentPwd('');
+                  setNewPwd('');
+                  setModal(null);
+                }}
+                className="flex flex-col gap-3"
+              >
+                {pwdError && (
+                  <p className="rounded border border-light-error/30 bg-light-error-container/30 px-2.5 py-1.5 font-body text-label-sm text-light-error">
+                    {pwdError}
+                  </p>
+                )}
                 <input
                   type="password"
                   value={currentPwd}
@@ -844,22 +961,12 @@ export const CustomerProfileScreen: React.FC = () => {
                   className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 font-body text-label-md"
                 />
                 <button
-                  type="button"
-                  onClick={() => {
-                    if (newPwd.trim().length < 6) {
-                      showToast('Password must be at least 6 characters');
-                      return;
-                    }
-                    setCurrentPwd('');
-                    setNewPwd('');
-                    showToast('Trade account password updated');
-                    setModal(null);
-                  }}
+                  type="submit"
                   className="py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md"
                 >
                   Update Password
                 </button>
-              </div>
+              </form>
             )}
 
             {modal === 'security' && (
@@ -951,7 +1058,7 @@ export const CustomerProfileScreen: React.FC = () => {
                   </span>
                 </div>
                 <p className="font-body text-label-sm text-light-on-surface-variant">
-                  Need additional sub-buyers for {profile.companyName}? Contact Trade Admin via Live Chat.
+                  Need additional sub-buyers for {profile.companyName || profile.name}? Contact Trade Admin via Live Chat.
                 </p>
               </div>
             )}

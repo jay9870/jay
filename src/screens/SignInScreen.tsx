@@ -84,7 +84,7 @@ export const SignInScreen: React.FC = () => {
                 className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2.5 font-body text-label-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none"
               />
               <p className="font-body text-label-sm text-light-on-surface-variant">
-                Sign in with your Buyer or Admin ID — your workspace opens automatically.
+                Sign in with your Admin ID or an approved User ID.
               </p>
             </div>
 
@@ -163,29 +163,7 @@ export const SignInScreen: React.FC = () => {
               {t('Sign In')}
             </button>
 
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setUserId('AK4092');
-                  setPassword('trade2026');
-                  setErrorMsg('');
-                }}
-                className="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary truncate"
-              >
-                Buyer (AK4092)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUserId('SUP-MUM-02');
-                  setPassword('sup2026');
-                  setErrorMsg('');
-                }}
-                className="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary truncate"
-              >
-                Supplier
-              </button>
+            <div className="pt-1">
               <button
                 type="button"
                 onClick={() => {
@@ -193,9 +171,9 @@ export const SignInScreen: React.FC = () => {
                   setPassword('admin2026');
                   setErrorMsg('');
                 }}
-                className="py-1.5 px-2 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary truncate"
+                className="w-full py-2 px-3 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary"
               >
-                Admin Desk
+                Admin Desk (admin)
               </button>
             </div>
           </form>

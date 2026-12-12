@@ -99,7 +99,8 @@ export interface GemstoneItem {
 export interface JewelleryItem {
   id: string;
   stockId: string;
-  category: 'Ring' | 'Necklace' | 'Earrings' | 'Bracelet' | 'Bangle' | 'Pendant';
+  category: string;
+  origin?: 'Natural' | 'Lab-Grown';
   title: string;
   metal: string;
   settingStyle: string;
@@ -165,6 +166,7 @@ export interface GemSearchCriteria {
 
 export interface JewellerySearchCriteria {
   query: string;
+  origin: 'All' | 'Natural' | 'Lab-Grown';
   categories: string[];
   metals: string[];
   styles: string[];
@@ -173,6 +175,17 @@ export interface JewellerySearchCriteria {
   labs: string[];
   certifiedOnly: boolean;
   statuses: string[];
+  locations?: string[];
+  priceFrom?: string;
+  priceTo?: string;
+}
+
+export interface JewelleryCustomFilterOptions {
+  categories: string[];
+  metals: string[];
+  styles: string[];
+  labs: string[];
+  locations: string[];
 }
 
 export interface ActiveHold {
@@ -268,13 +281,20 @@ export interface RegisteredUser {
   country: string;
   role: 'buyer' | 'admin' | 'supplier';
   approved: boolean;
+  blocked?: boolean;
+  blockedAt?: string;
   tradeLicenseNo?: string;
   gstNo?: string;
   panNo?: string;
   address?: string;
   stockCategory?: string;
   feedMethod?: string;
+  deskCode?: string;
+  approvalLimit?: string;
+  hubs?: string;
+  adminTitle?: string;
   docExpiries?: Record<string, string>;
+  docFiles?: Record<string, string>;
   createdAt: string;
 }
 
@@ -284,6 +304,8 @@ export interface UserProfile {
   tradeId: string;
   accountType?: 'Customer' | 'Company';
   companyName: string;
+  idNumber?: string;
+  cityCountry?: string;
   creditLine: string;
   hubs: string;
   email: string;
@@ -311,11 +333,24 @@ export interface ClientMarkupRule {
   id: string;
   userId: string;
   name: string;
+  accountType?: 'Customer' | 'Company';
   city: string;
   diamonds: number;
   gems: number;
   jewellery: number;
   approved: boolean;
+}
+
+export interface SupplierMarkupRule {
+  id: string;
+  feedId?: string;
+  supplierCode: string;
+  name: string;
+  region: string;
+  diamonds: number;
+  gems: number;
+  jewellery: number;
+  active: boolean;
 }
 
 export type AdminStockCategory = 'Diamonds' | 'Gems' | 'Jewellery';
@@ -361,6 +396,35 @@ export interface CustomerFeedPermission {
   showSpecs: boolean;
   showLocation: boolean;
   allowTradeActions: boolean;
+}
+
+export interface SupplierUploadPermission {
+  supplierKey: string;
+  supplierName: string;
+  supplierCode: string;
+  allowNaturalDiamonds: boolean;
+  allowLabGrownDiamonds: boolean;
+  allowGems: boolean;
+  allowJewellery: boolean;
+  allowCsvUpload: boolean;
+  allowSingleLot: boolean;
+  allowApiFtpSync: boolean;
+  allowPriceEdit: boolean;
+  allowMediaAndCerts: boolean;
+}
+
+export interface SupplierUploadRequest {
+  id: string;
+  supplierKey: string;
+  supplierName: string;
+  supplierCode: string;
+  requestedNaturalDiamonds: boolean;
+  requestedLabGrownDiamonds: boolean;
+  requestedGems: boolean;
+  requestedJewellery: boolean;
+  note: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAtLabel: string;
 }
 
 export interface SupplierStockItem {

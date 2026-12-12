@@ -89,7 +89,7 @@ export const KycVerificationScreen: React.FC = () => {
 
     const rawExpiries: Record<string, string> =
       accountType === 'Customer'
-        ? { 'Emirates ID / Passport': custIdExp, 'Proof of Address': custAddrExp }
+        ? { 'Emirates ID / Passport Copy': custIdExp, 'Proof of Address': custAddrExp }
         : accountType === 'Company'
           ? {
               'Trade License / Incorporation': compLicenseExp,
@@ -104,6 +104,25 @@ export const KycVerificationScreen: React.FC = () => {
             };
     const docExpiries = Object.fromEntries(
       Object.entries(rawExpiries).filter(([, val]) => Boolean(val))
+    );
+
+    const rawDocFiles: Record<string, string> =
+      accountType === 'Customer'
+        ? { 'Emirates ID / Passport Copy': custIdFile, 'Proof of Address': custAddrFile }
+        : accountType === 'Company'
+          ? {
+              'Trade License / Incorporation': compLicenseFile,
+              'Signatory ID / Passport': compSignatoryFile,
+              'VAT / Tax Certificate': compVatFile,
+            }
+          : {
+              'Trade License / IEC': supLicenseFile,
+              'Signatory ID / Passport': supSignatoryFile,
+              'Bank / SWIFT Proof': supBankFile,
+              'Kimberley Process / RJC': supKpFile,
+            };
+    const docFiles = Object.fromEntries(
+      Object.entries(rawDocFiles).filter(([, val]) => Boolean(val))
     );
 
     const res = registerKycUser({
@@ -145,6 +164,7 @@ export const KycVerificationScreen: React.FC = () => {
       stockCategory: accountType === 'Supplier' ? supCategory : undefined,
       feedMethod: accountType === 'Supplier' ? supFeed : undefined,
       docExpiries: Object.keys(docExpiries).length > 0 ? docExpiries : undefined,
+      docFiles: Object.keys(docFiles).length > 0 ? docFiles : undefined,
     });
 
     if (!res.ok) {

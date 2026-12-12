@@ -12,6 +12,7 @@ import {
   GemSearchCriteria,
   GemstoneItem,
   ItemCategory,
+  JewelleryCustomFilterOptions,
   JewelleryItem,
   JewellerySearchCriteria,
   KycApplicantRecord,
@@ -28,8 +29,11 @@ import {
   StockBatchRecord,
   SupplierFeedRecord,
   SupplierInvoiceRecord,
+  SupplierMarkupRule,
   SupplierStockItem,
   SupplierTransactionRecord,
+  SupplierUploadPermission,
+  SupplierUploadRequest,
   UserProfile,
 } from '../types';
 import {
@@ -38,6 +42,8 @@ import {
   INITIAL_ADMIN_MASTER_STOCK,
   INITIAL_DIAMONDS,
   INITIAL_GEMSTONES,
+  INITIAL_INDIVIDUAL_KYC_DOCS,
+  INITIAL_INDIVIDUAL_PROFILE,
   INITIAL_JEWELLERY,
   INITIAL_KYC_DOCS,
   INITIAL_MEMOS,
@@ -51,6 +57,10 @@ import {
   INITIAL_SUPPLIER_TRANSACTIONS,
 } from '../data/inventory';
 import { I18N_DICTIONARY } from '../data/i18n';
+import {
+  DEFAULT_PEAR_RAPAPORT_SHEET,
+  DEFAULT_ROUND_RAPAPORT_SHEET,
+} from '../data/rapaportDefaults';
 import {
   applyRapaportPriceToDiamond,
   isRoundShape,
@@ -104,6 +114,7 @@ export const DEFAULT_GEM_CRITERIA: GemSearchCriteria = {
 
 export const DEFAULT_JEWELLERY_CRITERIA: JewellerySearchCriteria = {
   query: '',
+  origin: 'All',
   categories: [],
   metals: [],
   styles: [],
@@ -112,6 +123,9 @@ export const DEFAULT_JEWELLERY_CRITERIA: JewellerySearchCriteria = {
   labs: [],
   certifiedOnly: false,
   statuses: [],
+  locations: [],
+  priceFrom: '',
+  priceTo: '',
 };
 
 export const DEFAULT_CUSTOMER_FEED_PERMISSION_FIELDS: Omit<
@@ -133,6 +147,29 @@ export const DEFAULT_CUSTOMER_FEED_PERMISSION_FIELDS: Omit<
   showLocation: true,
   allowTradeActions: true,
 };
+
+export const DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS: Omit<
+  SupplierUploadPermission,
+  'supplierKey' | 'supplierName' | 'supplierCode'
+> = {
+  allowNaturalDiamonds: true,
+  allowLabGrownDiamonds: true,
+  allowGems: false,
+  allowJewellery: false,
+  allowCsvUpload: true,
+  allowSingleLot: true,
+  allowApiFtpSync: true,
+  allowPriceEdit: true,
+  allowMediaAndCerts: true,
+};
+
+export interface SupplierAccountSummary {
+  supplierKey: string;
+  supplierCode: string;
+  name: string;
+  region: string;
+  active: boolean;
+}
 
 export interface CustomerAccountSummary {
   customerKey: string;
@@ -239,7 +276,28 @@ interface AppContextValue {
   signOut: () => void;
   registerKycUser: (user: Omit<RegisteredUser, 'id' | 'createdAt' | 'approved' | 'role'>) => { ok: boolean; error?: string };
   registeredUsers: RegisteredUser[];
+  activeAdminUser: RegisteredUser;
+  blockedUserIds: string[];
+  removedUserIds: string[];
   approveRegisteredUser: (id: string, approve: boolean) => void;
+  toggleBlockUser: (idOrUserId: string) => void;
+  removeUserAccount: (idOrUserId: string) => void;
+  addAdminAccount: (input: {
+    userId: string;
+    password: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    adminTitle?: string;
+    country?: string;
+    hubs?: string;
+    deskCode?: string;
+    approvalLimit?: string;
+    address?: string;
+    tradeLicenseNo?: string;
+  }) => { ok: boolean; error?: string; user?: RegisteredUser };
+  updateAdminProfile: (patch: Partial<RegisteredUser>, targetId?: string) => { ok: boolean; error?: string };
+  updateUserPassword: (currentPwd: string, newPwd: string) => { ok: boolean; error?: string };
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => void;
   t: (text: string) => string;
@@ -263,6 +321,10 @@ interface AppContextValue {
   jewelleryCriteria: JewellerySearchCriteria;
   setJewelleryCriteria: React.Dispatch<React.SetStateAction<JewellerySearchCriteria>>;
   resetJewelleryCriteria: () => void;
+  jewelleryCustomFilters: JewelleryCustomFilterOptions;
+  addJewelleryFilterOption: (group: keyof JewelleryCustomFilterOptions, value: string) => void;
+  removeJewelleryFilterOption: (group: keyof JewelleryCustomFilterOptions, value: string) => void;
+  importJewelleryFilterOptions: (incoming: Partial<JewelleryCustomFilterOptions>) => number;
   watchlistIds: string[];
   toggleWatchlist: (id: string) => void;
   activeHolds: ActiveHold[];
@@ -302,6 +364,7 @@ interface AppContextValue {
   toggleSupplierFeed: (feedId: string) => void;
   supplierStock: SupplierStockItem[];
   toggleSupplierStockLive: (stockItemId: string) => void;
+  removeSupplierStockItem: (stockItemId: string) => boolean;
   updateSupplierStockPrice: (
     stockItemId: string,
     update:
@@ -321,7 +384,7 @@ interface AppContextValue {
       diamondPriceMode?: 'auto' | 'rap' | 'perct';
       defaultDiamondOrigin?: 'Natural' | 'Lab-Grown';
     }
-  ) => { addedCount: number; batchId?: string; category?: AdminStockCategory };
+  ) => { addedCount: number; batchId?: string; category?: AdminStockCategory; error?: string };
   supplierTransactions: SupplierTransactionRecord[];
   supplierInvoices: SupplierInvoiceRecord[];
   submitSupplierInvoice: (
@@ -333,6 +396,22 @@ interface AppContextValue {
   adminMasterStock: AdminMasterStockRow[];
   toggleAdminMasterMemo: (rowId: string) => void;
   addAllAdminMasterMemo: () => void;
+  removeAdminMasterStockRow: (rowId: string) => boolean;
+  removeStockItem: (params: {
+    category?: 'diamonds' | 'gems' | 'jewellery';
+    id?: string;
+    stockId?: string;
+    silent?: boolean;
+  }) => boolean;
+  removeStockItems: (
+    targets: Array<{
+      category?: 'diamonds' | 'gems' | 'jewellery';
+      id?: string;
+      stockId?: string;
+    }>,
+    options?: { silent?: boolean }
+  ) => number;
+  removeStockBatch: (batchId: string) => boolean;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
   chatMessages: ChatMessage[];
@@ -343,15 +422,21 @@ interface AppContextValue {
   showToast: (msg: string) => void;
   adminConsoleTab: 'stock' | 'rapaport' | 'markup' | 'kyc';
   setAdminConsoleTab: (tab: 'stock' | 'rapaport' | 'markup' | 'kyc') => void;
+  adminKycTab: 'users' | 'kyc';
+  setAdminKycTab: (tab: 'users' | 'kyc') => void;
+  adminMarkupTab: 'customer' | 'supplier';
+  setAdminMarkupTab: (tab: 'customer' | 'supplier') => void;
   kycApplicants: KycApplicantRecord[];
   promoteKycApplicantToMarkup: (applicantId: string) => void;
   rejectKycApplicant: (applicantId: string) => void;
+  removeKycApplicant: (applicantId: string) => void;
   markupClients: ClientMarkupRule[];
   selectedMarkupClientId: string | null;
   setSelectedMarkupClientId: (id: string | null) => void;
   addClientMarkupRule: (input: {
     userId: string;
     name: string;
+    accountType?: 'Customer' | 'Company';
     city?: string;
     diamonds: number;
     gems: number;
@@ -361,6 +446,24 @@ interface AppContextValue {
     clientId: string,
     rules: { diamonds: number; gems: number; jewellery: number }
   ) => void;
+  removeClientMarkupRule: (clientId: string) => void;
+  supplierMarkups: SupplierMarkupRule[];
+  selectedSupplierMarkupId: string | null;
+  setSelectedSupplierMarkupId: (id: string | null) => void;
+  addSupplierMarkupRule: (input: {
+    supplierCode: string;
+    name: string;
+    region?: string;
+    diamonds: number;
+    gems: number;
+    jewellery: number;
+  }) => { ok: boolean; error?: string };
+  saveSupplierMarkup: (
+    ruleId: string,
+    rules: { diamonds: number; gems: number; jewellery: number; active?: boolean }
+  ) => void;
+  toggleSupplierMarkupActive: (ruleId: string) => void;
+  removeSupplierMarkupRule: (ruleId: string) => void;
   activeBuyerMarkup: {
     matched: boolean;
     approved: boolean;
@@ -371,7 +474,11 @@ interface AppContextValue {
     gems: number;
     jewellery: number;
   };
-  applyBuyerPrice: (baseUsd: number, category: ItemCategory) => number;
+  applyBuyerPrice: (
+    baseUsd: number,
+    category: ItemCategory,
+    itemMeta?: { stockId?: string; location?: string; badgeTag?: string }
+  ) => number;
   getBuyerDiamondPricing: (stone: DiamondItem) => {
     totalPrice: number;
     pricePerCarat: number;
@@ -380,6 +487,8 @@ interface AppContextValue {
     baseTotalPrice: number;
     basePricePerCarat: number;
     markupPct: number;
+    supplierMarkupPct: number;
+    customerMarkupPct: number;
   };
   stockBatches: StockBatchRecord[];
   addSingleStockLot: (
@@ -410,7 +519,10 @@ interface AppContextValue {
     file: File
   ) => Promise<{ ok: boolean; updatedCount: number; parsedCells: number; error?: string }>;
   reapplyRapaportPricing: () => number;
+  applyWhiteOriginRapPct: (origin: 'Natural' | 'Lab-Grown', rapPct: number) => number;
+  updateDiamondRapPct: (diamondId: string, rapPct: number) => boolean;
   clearRapaportSheet: (sheetType: RapaportSheetType) => void;
+  resetRapaportDefaults: () => void;
   allCustomerAccounts: CustomerAccountSummary[];
   customerFeedPermissions: Record<string, CustomerFeedPermission>;
   getCustomerFeedPermission: (userId: string, name: string) => CustomerFeedPermission;
@@ -433,6 +545,30 @@ interface AppContextValue {
     location?: string;
     badgeTag?: string;
   }) => boolean;
+  allSupplierAccounts: SupplierAccountSummary[];
+  supplierUploadPermissions: Record<string, SupplierUploadPermission>;
+  getSupplierUploadPermission: (supplierCode: string, name: string) => SupplierUploadPermission;
+  updateSupplierUploadPermission: (
+    supplierCode: string,
+    name: string,
+    patch: Partial<Omit<SupplierUploadPermission, 'supplierKey' | 'supplierCode'>>
+  ) => void;
+  resetSupplierUploadPermission: (
+    supplierCode: string,
+    name: string,
+    preset?: 'all' | 'diamonds'
+  ) => void;
+  activeSupplierUploadPermission: SupplierUploadPermission;
+  supplierUploadRequests: SupplierUploadRequest[];
+  requestSupplierUploadAccess: (req: {
+    requestedNaturalDiamonds: boolean;
+    requestedLabGrownDiamonds: boolean;
+    requestedGems: boolean;
+    requestedJewellery: boolean;
+    note: string;
+  }) => { ok: boolean; error?: string };
+  approveSupplierUploadRequest: (requestId: string) => void;
+  rejectSupplierUploadRequest: (requestId: string) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -476,76 +612,70 @@ const INITIAL_CHAT: ChatMessage[] = [
   },
 ];
 
-const INITIAL_KYC_APPLICANTS: KycApplicantRecord[] = [
+const INITIAL_KYC_APPLICANTS: KycApplicantRecord[] = [];
+
+const INITIAL_MARKUP_CLIENTS: ClientMarkupRule[] = [];
+
+const INITIAL_SUPPLIER_MARKUPS: SupplierMarkupRule[] = [
   {
-    id: 'kyc-solanki',
-    name: 'Solanki Fine Jewels',
-    city: 'Jaipur, India',
-    submittedLabel: 'Submitted 18m ago',
-    gst: 'GST: 08AADCS4120E1Z7',
-    docs: 'PAN · Trade License',
-    status: 'Pending',
+    id: 'sm-niv',
+    feedId: 'feed-niv',
+    supplierCode: 'FEED-NIV-01',
+    name: 'Nivoda Direct Feed',
+    region: 'Global',
+    diamonds: 0.0,
+    gems: 0.0,
+    jewellery: 0.0,
+    active: true,
   },
   {
-    id: 'kyc-aurelia',
-    name: 'Aurelia Gems & Co.',
-    city: 'Dubai DMCC, UAE',
-    submittedLabel: 'Submitted 1h ago',
-    gst: 'TRN: 100492817200003',
-    docs: 'DMCC License · Passport',
-    status: 'Pending',
+    id: 'sm-ant',
+    feedId: 'feed-ant',
+    supplierCode: 'SUP-ANT-04',
+    name: 'Antwerp Cutters Syndicate',
+    region: 'Belgium',
+    diamonds: 1.5,
+    gems: 2.0,
+    jewellery: 2.5,
+    active: true,
   },
   {
-    id: 'kyc-deccan',
-    name: 'Deccan Diamond Corp.',
-    city: 'Mumbai BDB, India',
-    submittedLabel: 'Submitted 3h ago',
-    gst: 'GST: 27AAACD9081B1Z2',
-    docs: 'BDB Pass · GST Cert',
-    status: 'Pending',
+    id: 'sm-mum',
+    feedId: 'feed-mum',
+    supplierCode: 'SUP-MUM-02',
+    name: 'Mumbai Sightholder Vault',
+    region: 'India',
+    diamonds: 1.0,
+    gems: 1.5,
+    jewellery: 2.0,
+    active: true,
   },
   {
-    id: 'kyc-kapadia',
-    userId: 'DDEAL-TRD-4092',
-    name: 'Kapadia Jewels Pvt. Ltd.',
-    city: 'Mumbai, India',
-    submittedLabel: 'Verified · Approved',
-    gst: 'GST: 27AABCK8841M1Z5',
-    docs: 'KYC Complete',
-    status: 'Approved',
+    id: 'sm-sur',
+    feedId: 'feed-sur',
+    supplierCode: 'SUP-SUR-07',
+    name: 'Surat Melee & Fancy',
+    region: 'India',
+    diamonds: 2.0,
+    gems: 2.5,
+    jewellery: 3.0,
+    active: false,
   },
 ];
 
-const INITIAL_MARKUP_CLIENTS: ClientMarkupRule[] = [
+const INITIAL_SUPPLIER_UPLOAD_REQUESTS: SupplierUploadRequest[] = [
   {
-    id: 'c1',
-    userId: 'AK4092',
-    name: 'Kapadia Jewels Pvt. Ltd.',
-    city: 'Mumbai',
-    diamonds: 2.5,
-    gems: 4.0,
-    jewellery: 5.5,
-    approved: true,
-  },
-  {
-    id: 'c2',
-    userId: 'DDEAL-TRD-4180',
-    name: 'Mehta & Sons Antwerp',
-    city: 'Antwerp',
-    diamonds: 1.5,
-    gems: 3.0,
-    jewellery: 4.0,
-    approved: true,
-  },
-  {
-    id: 'c3',
-    userId: 'DDEAL-TRD-4215',
-    name: 'Zaveri Heritage House',
-    city: 'Dubai',
-    diamonds: 3.0,
-    gems: 5.0,
-    jewellery: 6.0,
-    approved: false,
+    id: 'sup-req-1',
+    supplierKey: 'sup-mum-02',
+    supplierName: 'Mehta Sightholders',
+    supplierCode: 'SUP-MUM-02',
+    requestedNaturalDiamonds: true,
+    requestedLabGrownDiamonds: true,
+    requestedGems: true,
+    requestedJewellery: true,
+    note: 'Requesting permission to upload Burmese Rubies, Emeralds & Certified Jewellery alongside diamonds.',
+    status: 'Pending',
+    createdAtLabel: 'Today · 10:15 AM',
   },
 ];
 
@@ -579,9 +709,69 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [userRole, setUserRole] = useState<'buyer' | 'admin' | 'supplier' | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
+  const [removedUserIds, setRemovedUserIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_removed_user_ids_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_removed_user_ids_v1', JSON.stringify(removedUserIds));
+    } catch {
+      // ignore
+    }
+  }, [removedUserIds]);
+
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_blocked_user_ids_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_blocked_user_ids_v1', JSON.stringify(blockedUserIds));
+    } catch {
+      // ignore
+    }
+  }, [blockedUserIds]);
+
   const [registeredUsers, setRegisteredUsers] = useState<RegisteredUser[]>(() => {
     try {
+      const migrated = localStorage.getItem('ddeal_only_admin_userid_v1');
       const saved = localStorage.getItem('ddeal_registered_users');
+      if (!migrated) {
+        let keptAdmin = DEFAULT_REGISTERED_USERS;
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) {
+            const adminOnly = parsed.filter(
+              (u: RegisteredUser) => String(u.userId || '').trim().toLowerCase() === 'admin'
+            );
+            if (adminOnly.length > 0) keptAdmin = adminOnly;
+          }
+        }
+        localStorage.setItem('ddeal_registered_users', JSON.stringify(keptAdmin));
+        localStorage.setItem('ddeal_kyc_applicants', JSON.stringify([]));
+        localStorage.setItem('ddeal_markup_clients', JSON.stringify([]));
+        localStorage.setItem('ddeal_only_admin_userid_v1', '1');
+        return keptAdmin;
+      }
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -636,19 +826,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('ddeal_diamonds_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
     }
-    return INITIAL_DIAMONDS;
+    return INITIAL_DIAMONDS.map((d) =>
+      applyRapaportPriceToDiamond(d, DEFAULT_ROUND_RAPAPORT_SHEET, DEFAULT_PEAR_RAPAPORT_SHEET)
+    );
   });
   const [gemstones, setGemstones] = useState<GemstoneItem[]>(() => {
     try {
       const saved = localStorage.getItem('ddeal_gemstones_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -660,7 +852,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('ddeal_jewellery_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -693,12 +885,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [jewellery]);
 
   const [adminConsoleTab, setAdminConsoleTab] = useState<'stock' | 'rapaport' | 'markup' | 'kyc'>('stock');
+  const [adminKycTab, setAdminKycTab] = useState<'users' | 'kyc'>('users');
   const [kycApplicants, setKycApplicants] = useState<KycApplicantRecord[]>(() => {
     try {
       const saved = localStorage.getItem('ddeal_kyc_applicants');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -719,7 +912,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('ddeal_markup_clients');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          return parsed.map((c: ClientMarkupRule) => ({
+            ...c,
+            accountType:
+              c.accountType ||
+              (String(c.userId || '').trim().toLowerCase() === 'customer' ? 'Customer' : 'Company'),
+          }));
+        }
       }
     } catch {
       // ignore
@@ -736,12 +936,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [markupClients]);
 
   const [selectedMarkupClientId, setSelectedMarkupClientId] = useState<string | null>(null);
+  const [adminMarkupTab, setAdminMarkupTab] = useState<'customer' | 'supplier'>('customer');
+  const [supplierMarkups, setSupplierMarkups] = useState<SupplierMarkupRule[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_supplier_markups_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUPPLIER_MARKUPS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_supplier_markups_v1', JSON.stringify(supplierMarkups));
+    } catch {
+      // ignore
+    }
+  }, [supplierMarkups]);
+
+  const [selectedSupplierMarkupId, setSelectedSupplierMarkupId] = useState<string | null>(null);
   const [stockBatches, setStockBatches] = useState<StockBatchRecord[]>(() => {
     try {
       const saved = localStorage.getItem('ddeal_stock_batches_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -777,8 +1000,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [supplierKycDocs, setSupplierKycDocs] = useState<KycDocument[]>(INITIAL_SUPPLIER_KYC_DOCS);
   const [blindMode, setBlindMode] = useState<boolean>(true);
   const [adminMediationOnly, setAdminMediationOnly] = useState<boolean>(true);
-  const [supplierUploadAccess, setSupplierUploadAccess] = useState<'diamonds' | 'all'>('diamonds');
-  const [supplierFeeds, setSupplierFeeds] = useState<SupplierFeedRecord[]>(INITIAL_SUPPLIER_FEEDS);
+  const [supplierUploadAccess, setSupplierUploadAccessState] = useState<'diamonds' | 'all'>('diamonds');
+  const [supplierFeeds, setSupplierFeeds] = useState<SupplierFeedRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_supplier_feeds_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUPPLIER_FEEDS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_supplier_feeds_v1', JSON.stringify(supplierFeeds));
+    } catch {
+      // ignore
+    }
+  }, [supplierFeeds]);
+
+  const [jewelleryCustomFilters, setJewelleryCustomFilters] = useState<JewelleryCustomFilterOptions>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_jewellery_custom_filters_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          return {
+            categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+            metals: Array.isArray(parsed.metals) ? parsed.metals : [],
+            styles: Array.isArray(parsed.styles) ? parsed.styles : [],
+            labs: Array.isArray(parsed.labs) ? parsed.labs : [],
+            locations: Array.isArray(parsed.locations) ? parsed.locations : [],
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { categories: [], metals: [], styles: [], labs: [], locations: [] };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_jewellery_custom_filters_v1', JSON.stringify(jewelleryCustomFilters));
+    } catch {
+      // ignore
+    }
+  }, [jewelleryCustomFilters]);
   const [customerFeedPermissions, setCustomerFeedPermissions] = useState<
     Record<string, CustomerFeedPermission>
   >(() => {
@@ -807,7 +1078,79 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [customerFeedPermissions]);
 
-  const [supplierStock, setSupplierStock] = useState<SupplierStockItem[]>(INITIAL_SUPPLIER_STOCK);
+  const [supplierUploadPermissions, setSupplierUploadPermissions] = useState<
+    Record<string, SupplierUploadPermission>
+  >(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_supplier_upload_permissions_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'ddeal_supplier_upload_permissions_v1',
+        JSON.stringify(supplierUploadPermissions)
+      );
+    } catch {
+      // ignore
+    }
+  }, [supplierUploadPermissions]);
+
+  const [supplierUploadRequests, setSupplierUploadRequests] = useState<SupplierUploadRequest[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_supplier_upload_requests_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUPPLIER_UPLOAD_REQUESTS;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'ddeal_supplier_upload_requests_v1',
+        JSON.stringify(supplierUploadRequests)
+      );
+    } catch {
+      // ignore
+    }
+  }, [supplierUploadRequests]);
+
+  const [supplierStock, setSupplierStock] = useState<SupplierStockItem[]>(() => {
+    try {
+      const saved = localStorage.getItem('ddeal_supplier_stock_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return INITIAL_SUPPLIER_STOCK;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ddeal_supplier_stock_v1', JSON.stringify(supplierStock));
+    } catch {
+      // ignore
+    }
+  }, [supplierStock]);
+
   const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransactionRecord[]>(
     INITIAL_SUPPLIER_TRANSACTIONS
   );
@@ -819,7 +1162,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('ddeal_admin_master_stock_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -835,32 +1178,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [adminMasterStock]);
 
+  const withMatchingStoneCount = (sheet: RapaportSheetMeta): RapaportSheetMeta => {
+    const count = INITIAL_DIAMONDS.filter(
+      (d) =>
+        !extractFancyParts(d).isFancy &&
+        (sheet.sheetType === 'round' ? isRoundShape(d.shape) : !isRoundShape(d.shape))
+    ).length;
+    return { ...sheet, updatedStones: sheet.updatedStones > 0 ? sheet.updatedStones : count };
+  };
+
   const [rapaportRoundSheet, setRapaportRoundSheet] = useState<RapaportSheetMeta | null>(() => {
     try {
       const saved = localStorage.getItem('ddeal_rapaport_round_v1');
+      if (saved === '__CLEARED__') return null;
       if (saved) return JSON.parse(saved);
     } catch {
       // ignore
     }
-    return null;
+    return withMatchingStoneCount(DEFAULT_ROUND_RAPAPORT_SHEET);
   });
 
   const [rapaportPearSheet, setRapaportPearSheet] = useState<RapaportSheetMeta | null>(() => {
     try {
       const saved = localStorage.getItem('ddeal_rapaport_pear_v1');
+      if (saved === '__CLEARED__') return null;
       if (saved) return JSON.parse(saved);
     } catch {
       // ignore
     }
-    return null;
+    return withMatchingStoneCount(DEFAULT_PEAR_RAPAPORT_SHEET);
   });
+
+  useEffect(() => {
+    try {
+      if (rapaportRoundSheet) {
+        localStorage.setItem('ddeal_rapaport_round_v1', JSON.stringify(rapaportRoundSheet));
+      } else {
+        localStorage.setItem('ddeal_rapaport_round_v1', '__CLEARED__');
+      }
+    } catch {
+      // ignore
+    }
+  }, [rapaportRoundSheet]);
 
   useEffect(() => {
     try {
       if (rapaportPearSheet) {
         localStorage.setItem('ddeal_rapaport_pear_v1', JSON.stringify(rapaportPearSheet));
       } else {
-        localStorage.removeItem('ddeal_rapaport_pear_v1');
+        localStorage.setItem('ddeal_rapaport_pear_v1', '__CLEARED__');
       }
     } catch {
       // ignore
@@ -899,6 +1265,124 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const formatKycDateLabel = (raw?: string, fallback = '31 Dec 2027'): string => {
+    if (!raw) return fallback;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      const parsed = new Date(`${raw}T00:00:00`);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+    }
+    return raw;
+  };
+
+  const getKycExpiryStatus = (raw?: string): KycDocument['expiryStatus'] => {
+    if (!raw) return 'Valid';
+    const today = new Date().toISOString().slice(0, 10);
+    if (raw < today) return 'Expired';
+    const parsed = new Date(`${raw}T00:00:00`);
+    if (!Number.isNaN(parsed.getTime())) {
+      const diffDays = (parsed.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+      if (diffDays <= 45) return 'Expiring Soon';
+    }
+    return 'Valid';
+  };
+
+  const buildBuyerKycDocs = (matched: RegisteredUser, isCustomer: boolean): KycDocument[] => {
+    if (isCustomer) {
+      const idFile = matched.docFiles?.['Emirates ID / Passport Copy'];
+      const idExp = matched.docExpiries?.['Emirates ID / Passport Copy'] || matched.docExpiries?.['Emirates ID / Passport'];
+      const addrFile = matched.docFiles?.['Proof of Address'];
+      const addrExp = matched.docExpiries?.['Proof of Address'];
+      return [
+        {
+          id: `cust-doc-1-${matched.userId}`,
+          type: 'Emirates ID / Passport',
+          title: 'Emirates ID / Passport Copy',
+          fileName: idFile || 'Not uploaded during sign up',
+          uploadedAt: matched.createdAt ? formatKycDateLabel(matched.createdAt, 'Verified') : 'On Sign Up',
+          status: idFile ? (matched.approved ? 'Verified' : 'Pending') : 'Pending',
+          expiryDate: formatKycDateLabel(idExp, '30 Sep 2027'),
+          expiryStatus: getKycExpiryStatus(idExp),
+        },
+        {
+          id: `cust-doc-2-${matched.userId}`,
+          type: 'Proof of Address',
+          title: 'Proof of Address',
+          fileName: addrFile || 'Not uploaded during sign up',
+          uploadedAt: matched.createdAt ? formatKycDateLabel(matched.createdAt, 'Verified') : 'On Sign Up',
+          status: addrFile ? (matched.approved ? 'Verified' : 'Pending') : 'Pending',
+          expiryDate: formatKycDateLabel(addrExp, '31 Dec 2027'),
+          expiryStatus: getKycExpiryStatus(addrExp),
+        },
+      ];
+    }
+
+    if (matched.docFiles || matched.docExpiries) {
+      const licFile = matched.docFiles?.['Trade License / Incorporation'];
+      const licExp = matched.docExpiries?.['Trade License / Incorporation'];
+      const sigFile = matched.docFiles?.['Signatory ID / Passport'];
+      const sigExp = matched.docExpiries?.['Signatory ID / Passport'];
+      const vatFile = matched.docFiles?.['VAT / Tax Certificate'];
+      const vatExp = matched.docExpiries?.['VAT / Tax Certificate'];
+      return [
+        {
+          id: `comp-doc-1-${matched.userId}`,
+          type: 'Trade License',
+          title: 'Trade License / Incorporation',
+          fileName: licFile || 'Not uploaded during sign up',
+          uploadedAt: matched.createdAt ? formatKycDateLabel(matched.createdAt, 'Verified') : 'On Sign Up',
+          status: licFile ? (matched.approved ? 'Verified' : 'Pending') : 'Pending',
+          expiryDate: formatKycDateLabel(licExp, '30 Jun 2027'),
+          expiryStatus: getKycExpiryStatus(licExp),
+        },
+        {
+          id: `comp-doc-2-${matched.userId}`,
+          type: 'PAN / ID',
+          title: 'Signatory ID / Passport',
+          fileName: sigFile || 'Not uploaded during sign up',
+          uploadedAt: matched.createdAt ? formatKycDateLabel(matched.createdAt, 'Verified') : 'On Sign Up',
+          status: sigFile ? (matched.approved ? 'Verified' : 'Pending') : 'Pending',
+          expiryDate: formatKycDateLabel(sigExp, '30 Jun 2027'),
+          expiryStatus: getKycExpiryStatus(sigExp),
+        },
+        {
+          id: `comp-doc-3-${matched.userId}`,
+          type: 'GST / Tax',
+          title: 'VAT / Tax Certificate',
+          fileName: vatFile || 'Not uploaded during sign up',
+          uploadedAt: matched.createdAt ? formatKycDateLabel(matched.createdAt, 'Verified') : 'On Sign Up',
+          status: vatFile ? (matched.approved ? 'Verified' : 'Pending') : 'Pending',
+          expiryDate: formatKycDateLabel(vatExp, '30 Jun 2027'),
+          expiryStatus: getKycExpiryStatus(vatExp),
+        },
+      ];
+    }
+
+    return INITIAL_KYC_DOCS;
+  };
+
+  const resolveUserIdAliases = (userId: string, email?: string): string[] => {
+    const aliases = new Set<string>();
+    const uid = userId.trim().toLowerCase();
+    if (uid) aliases.add(uid);
+    if (uid === 'sup-mum-02' || uid === 'supplier') {
+      aliases.add('sup-mum-02');
+      aliases.add('supplier');
+    }
+    if (uid === 'ak4092' || uid === 'ddeal-trd-4092') {
+      aliases.add('ak4092');
+      aliases.add('ddeal-trd-4092');
+    }
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (cleanEmail) aliases.add(cleanEmail);
+    return Array.from(aliases);
+  };
+
   const signIn = (
     rawId: string,
     password: string
@@ -911,6 +1395,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const matched = registeredUsers.find(
       (u) => u.userId.toLowerCase() === lower || u.email.toLowerCase() === lower
     );
+
+    if (lower !== 'admin' && (matched?.blocked || blockedUserIds.includes(lower))) {
+      return {
+        ok: false,
+        error: 'This User ID has been blocked by Trade Admin. Please contact Diamond Deal LLC.',
+      };
+    }
 
     if (matched) {
       if (matched.password && matched.password !== password) {
@@ -934,24 +1425,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (matched.role === 'buyer') {
         const initials = matched.fullName
           .split(' ')
+          .filter(Boolean)
           .map((p) => p[0])
           .join('')
           .slice(0, 2)
           .toUpperCase();
         const isCustomer = matched.accountType === 'Customer';
-        setProfile((prev) => ({
-          ...prev,
-          tradeId: matched.userId,
-          accountType: isCustomer ? 'Customer' : 'Company',
-          name: matched.fullName,
-          initials: initials || 'AK',
-          companyName: matched.companyName || (isCustomer ? 'Individual Buyer' : prev.companyName),
-          email: matched.email,
-          phone: matched.phone,
-          gst: matched.gstNo || matched.tradeLicenseNo || (isCustomer ? 'Individual KYC' : prev.gst),
-          pan: matched.panNo || (isCustomer ? '—' : prev.pan),
-          bourseAddress: matched.address || matched.country || prev.bourseAddress,
-        }));
+        if (isCustomer) {
+          setProfile({
+            ...INITIAL_INDIVIDUAL_PROFILE,
+            tradeId: matched.userId,
+            accountType: 'Customer',
+            name: matched.fullName,
+            initials: initials || 'CB',
+            companyName: '',
+            idNumber: matched.tradeLicenseNo || INITIAL_INDIVIDUAL_PROFILE.idNumber,
+            cityCountry: matched.country || 'Dubai, UAE',
+            hubs: matched.country || 'Dubai, UAE',
+            email: matched.email,
+            phone: matched.phone,
+            gst: '',
+            pan: '',
+            bourseAddress: matched.address || matched.country || 'Dubai, UAE',
+          });
+          setKycDocs(buildBuyerKycDocs(matched, true));
+        } else {
+          setProfile({
+            ...INITIAL_PROFILE,
+            tradeId: matched.userId,
+            accountType: 'Company',
+            name: matched.fullName,
+            initials: initials || 'AK',
+            companyName: matched.companyName || INITIAL_PROFILE.companyName,
+            idNumber: undefined,
+            cityCountry: matched.country || INITIAL_PROFILE.hubs,
+            hubs: matched.country || INITIAL_PROFILE.hubs,
+            email: matched.email,
+            phone: matched.phone,
+            gst: matched.gstNo || matched.tradeLicenseNo || INITIAL_PROFILE.gst,
+            pan: matched.panNo || INITIAL_PROFILE.pan,
+            bourseAddress: matched.address || matched.country || INITIAL_PROFILE.bourseAddress,
+          });
+          setKycDocs(buildBuyerKycDocs(matched, false));
+        }
       }
       if (matched.role === 'admin') {
         navigateTo('admin-profile');
@@ -970,23 +1486,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true, role: 'admin' };
     }
 
-    if (lower === 'supplier' || lower === 'sup-mum-02') {
-      setUserRole('supplier');
-      setCurrentUserId('SUP-MUM-02');
-      navigateTo('supplier-portal');
-      return { ok: true, role: 'supplier' };
+    if (removedUserIds.includes(lower)) {
+      return {
+        ok: false,
+        error: 'This User ID has been removed by Trade Admin and cannot sign in.',
+      };
     }
 
-    // Allow trade buyer demo login (both Customer and Company share Buyer profile & same ID)
-    setUserRole('buyer');
-    setCurrentUserId(id);
-    setProfile((prev) => ({
-      ...prev,
-      tradeId: id,
-      accountType: lower === 'customer' ? 'Customer' : 'Company',
-    }));
-    navigateTo('diamond-search-criteria');
-    return { ok: true, role: 'buyer' };
+    return {
+      ok: false,
+      error: 'User ID not found. Please sign in with the Admin ID or sign up for KYC approval.',
+    };
   };
 
   const signOut = () => {
@@ -997,18 +1507,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const registerKycUser = (data: Omit<RegisteredUser, 'id' | 'createdAt' | 'approved' | 'role'>) => {
+    const cleanUid = data.userId.trim();
     const exists = registeredUsers.some(
-      (u) => u.userId.toLowerCase() === data.userId.trim().toLowerCase()
+      (u) => u.userId.toLowerCase() === cleanUid.toLowerCase()
     );
     if (exists) {
       return { ok: false, error: 'This User ID is already registered. Please choose another.' };
     }
+    const aliases = resolveUserIdAliases(cleanUid, data.email);
+    setRemovedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+    setBlockedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+
     const role: RegisteredUser['role'] = data.accountType === 'Supplier' ? 'supplier' : 'buyer';
     const newUser: RegisteredUser = {
       ...data,
+      userId: cleanUid,
       id: `u-${Date.now()}`,
       role,
       approved: false,
+      blocked: false,
       createdAt: new Date().toISOString().slice(0, 10),
     };
     setRegisteredUsers((prev) => [newUser, ...prev]);
@@ -1039,30 +1556,57 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { ok: true };
   };
 
+  const isProtectedAdminRecord = (u?: RegisteredUser, rawId?: string) => {
+    const uid = (u?.userId || rawId || '').trim().toLowerCase();
+    const cur = (currentUserId || '').trim().toLowerCase();
+    return uid === 'admin' || (Boolean(cur) && uid === cur);
+  };
+
   const approveRegisteredUser = (id: string, approve: boolean) => {
     const targetUser = registeredUsers.find((u) => u.id === id);
+    if (targetUser && isProtectedAdminRecord(targetUser) && !approve) {
+      showToast('Primary or active Admin account cannot be paused');
+      return;
+    }
     setRegisteredUsers((prev) =>
-      prev.map((u) => (u.id === id ? { ...u, approved: approve } : u))
+      prev.map((u) =>
+        u.id === id
+          ? {
+              ...u,
+              approved: approve,
+              blocked: approve ? false : u.blocked,
+              blockedAt: approve ? undefined : u.blockedAt,
+            }
+          : u
+      )
     );
-    if (approve && targetUser && targetUser.role === 'buyer') {
+    if (approve && targetUser) {
+      const aliases = resolveUserIdAliases(targetUser.userId, targetUser.email);
+      setBlockedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+    }
+    if (targetUser && targetUser.role === 'buyer') {
+      const aliases = resolveUserIdAliases(targetUser.userId, targetUser.email);
       setMarkupClients((prev) => {
         const exists = prev.some(
           (c) =>
-            c.userId.toLowerCase() === targetUser.userId.toLowerCase() ||
+            aliases.includes(c.userId.trim().toLowerCase()) ||
             c.name.toLowerCase() === (targetUser.companyName || targetUser.fullName).toLowerCase()
         );
         if (exists) {
           return prev.map((c) =>
-            c.userId.toLowerCase() === targetUser.userId.toLowerCase()
-              ? { ...c, approved: true }
+            aliases.includes(c.userId.trim().toLowerCase()) ||
+            c.name.toLowerCase() === (targetUser.companyName || targetUser.fullName).toLowerCase()
+              ? { ...c, approved: approve }
               : c
           );
         }
+        if (!approve) return prev;
         return [
           {
             id: `c-${Date.now()}`,
             userId: targetUser.userId,
             name: targetUser.companyName || targetUser.fullName,
+            accountType: targetUser.accountType === 'Customer' ? 'Customer' : 'Company',
             city: targetUser.country || 'Mumbai',
             diamonds: 2.5,
             gems: 4.0,
@@ -1073,7 +1617,295 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ];
       });
     }
-    showToast(approve ? 'Trade account approved' : 'Trade account paused');
+    showToast(approve ? `User ID ${targetUser?.userId || ''} approved` : `User ID ${targetUser?.userId || ''} paused`);
+  };
+
+  const toggleBlockUser = (idOrUserId: string) => {
+    const clean = idOrUserId.trim().toLowerCase();
+    const targetUser = registeredUsers.find(
+      (u) => u.id === idOrUserId || u.userId.trim().toLowerCase() === clean
+    );
+    if (isProtectedAdminRecord(targetUser, clean)) {
+      showToast('Primary or active Admin account cannot be blocked');
+      return;
+    }
+
+    const displayId = targetUser?.userId || idOrUserId;
+    const aliases = resolveUserIdAliases(displayId, targetUser?.email);
+    const nextBlocked = targetUser
+      ? !targetUser.blocked
+      : !blockedUserIds.includes(clean);
+    const blockedDate = new Date().toISOString().slice(0, 10);
+
+    if (targetUser) {
+      setRegisteredUsers((prev) =>
+        prev.map((u) =>
+          u.id === targetUser.id
+            ? {
+                ...u,
+                blocked: nextBlocked,
+                blockedAt: nextBlocked ? blockedDate : undefined,
+              }
+            : u
+        )
+      );
+    }
+
+    setBlockedUserIds((prev) => {
+      if (nextBlocked) {
+        return Array.from(new Set([...prev, ...aliases]));
+      }
+      return prev.filter((item) => !aliases.includes(item));
+    });
+
+    if (targetUser?.role === 'buyer') {
+      setMarkupClients((prev) =>
+        prev.map((c) =>
+          aliases.includes(c.userId.trim().toLowerCase())
+            ? { ...c, approved: !nextBlocked && targetUser.approved }
+            : c
+        )
+      );
+    }
+
+    if (targetUser?.role === 'supplier') {
+      const codeLower = targetUser.userId.trim().toLowerCase();
+      setSupplierFeeds((prev) =>
+        prev.map((f) =>
+          f.code.trim().toLowerCase() === codeLower ? { ...f, active: !nextBlocked } : f
+        )
+      );
+      setSupplierMarkups((prev) =>
+        prev.map((s) =>
+          s.supplierCode.trim().toLowerCase() === codeLower ? { ...s, active: !nextBlocked } : s
+        )
+      );
+    }
+
+    showToast(
+      nextBlocked
+        ? `Blocked User ID ${displayId} — sign-in disabled`
+        : `Unblocked User ID ${displayId} — access restored`
+    );
+  };
+
+  const removeUserAccount = (idOrUserId: string) => {
+    const clean = idOrUserId.trim().toLowerCase();
+    const targetUser = registeredUsers.find(
+      (u) => u.id === idOrUserId || u.userId.trim().toLowerCase() === clean
+    );
+    if (isProtectedAdminRecord(targetUser, clean)) {
+      showToast('Primary or active Admin account cannot be removed');
+      return;
+    }
+
+    const displayId = targetUser?.userId || idOrUserId;
+    const aliases = resolveUserIdAliases(displayId, targetUser?.email);
+
+    if (targetUser) {
+      setRegisteredUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+    }
+
+    setRemovedUserIds((prev) => Array.from(new Set([...prev, ...aliases])));
+    setBlockedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+
+    setKycApplicants((prev) =>
+      prev.filter(
+        (k) =>
+          !(
+            (k.userId && aliases.includes(k.userId.trim().toLowerCase())) ||
+            (targetUser && k.id === `kyc-${targetUser.id}`)
+          )
+      )
+    );
+
+    setMarkupClients((prev) =>
+      prev.filter((c) => !aliases.includes(c.userId.trim().toLowerCase()))
+    );
+
+    setCustomerFeedPermissions((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((k) => {
+        if (
+          aliases.includes(k.toLowerCase()) ||
+          aliases.includes((next[k].userId || '').trim().toLowerCase())
+        ) {
+          delete next[k];
+        }
+      });
+      return next;
+    });
+
+    if (targetUser?.role === 'supplier') {
+      const codeLower = targetUser.userId.trim().toLowerCase();
+      setSupplierFeeds((prev) =>
+        prev.filter((f) => f.code.trim().toLowerCase() !== codeLower)
+      );
+      setSupplierMarkups((prev) =>
+        prev.filter((s) => s.supplierCode.trim().toLowerCase() !== codeLower)
+      );
+      setSupplierUploadPermissions((prev) => {
+        const next = { ...prev };
+        Object.keys(next).forEach((k) => {
+          if (
+            k.toLowerCase() === codeLower ||
+            (next[k].supplierCode || '').trim().toLowerCase() === codeLower
+          ) {
+            delete next[k];
+          }
+        });
+        return next;
+      });
+    }
+
+    showToast(`Removed User ID ${displayId}`);
+  };
+
+  const activeAdminUser: RegisteredUser = (() => {
+    const cur = (currentUserId || '').trim().toLowerCase();
+    const signedInAdmin =
+      (cur &&
+        registeredUsers.find(
+          (u) => u.role === 'admin' && u.userId.trim().toLowerCase() === cur
+        )) ||
+      registeredUsers.find((u) => u.userId.trim().toLowerCase() === 'admin') ||
+      registeredUsers.find((u) => u.role === 'admin') ||
+      DEFAULT_REGISTERED_USERS.find((u) => u.role === 'admin')!;
+    return {
+      ...signedInAdmin,
+      deskCode: signedInAdmin.deskCode || 'MUM-BKC-DESK-01',
+      approvalLimit: signedInAdmin.approvalLimit || '$1,000,000 / Memo',
+      hubs: signedInAdmin.hubs || 'Mumbai · Surat · Antwerp',
+      adminTitle:
+        signedInAdmin.adminTitle ||
+        (signedInAdmin.userId.toLowerCase() === 'admin' ? 'Super Admin' : 'Trade Desk Admin'),
+    };
+  })();
+
+  const addAdminAccount = (input: {
+    userId: string;
+    password: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    adminTitle?: string;
+    country?: string;
+    hubs?: string;
+    deskCode?: string;
+    approvalLimit?: string;
+    address?: string;
+    tradeLicenseNo?: string;
+  }): { ok: boolean; error?: string; user?: RegisteredUser } => {
+    const cleanUid = input.userId.trim();
+    const cleanName = input.fullName.trim();
+    const cleanEmail = input.email.trim();
+    const cleanPhone = input.phone.trim();
+    const cleanPwd = input.password.trim();
+
+    if (!cleanUid || !cleanName || !cleanEmail || !cleanPwd) {
+      return { ok: false, error: 'Enter Admin User ID, Full Name, Email, and Password.' };
+    }
+    if (cleanPwd.length < 4) {
+      return { ok: false, error: 'Password must be at least 4 characters.' };
+    }
+    const exists = registeredUsers.some(
+      (u) => u.userId.trim().toLowerCase() === cleanUid.toLowerCase()
+    );
+    if (exists) {
+      return { ok: false, error: `User ID "${cleanUid}" already exists.` };
+    }
+
+    const aliases = resolveUserIdAliases(cleanUid, cleanEmail);
+    setRemovedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+    setBlockedUserIds((prev) => prev.filter((item) => !aliases.includes(item)));
+
+    const newAdmin: RegisteredUser = {
+      id: `u-adm-${Date.now()}`,
+      userId: cleanUid,
+      password: cleanPwd,
+      accountType: 'Company',
+      fullName: cleanName,
+      companyName: 'Diamond Deal LLC',
+      email: cleanEmail,
+      phone: cleanPhone || '+91 98200 11420',
+      country: input.country?.trim() || 'India · UAE',
+      role: 'admin',
+      approved: true,
+      blocked: false,
+      tradeLicenseNo: input.tradeLicenseNo?.trim() || 'DXB-DMCC-99104',
+      address: input.address?.trim() || 'Diamond Deal LLC Trade Desk',
+      deskCode: input.deskCode?.trim() || `DESK-${cleanUid.toUpperCase()}`,
+      approvalLimit: input.approvalLimit?.trim() || '$500,000 / Memo',
+      hubs: input.hubs?.trim() || 'Mumbai · Dubai · Antwerp',
+      adminTitle: input.adminTitle?.trim() || 'Trade Admin',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+
+    setRegisteredUsers((prev) => [...prev, newAdmin]);
+    showToast(`Added Admin ID ${cleanUid}`);
+    return { ok: true, user: newAdmin };
+  };
+
+  const updateAdminProfile = (
+    patch: Partial<RegisteredUser>,
+    targetId?: string
+  ): { ok: boolean; error?: string } => {
+    const resolvedId = targetId || activeAdminUser.id;
+    const target = registeredUsers.find((u) => u.id === resolvedId);
+    if (!target) {
+      return { ok: false, error: 'Admin record not found.' };
+    }
+    if (patch.userId) {
+      const nextUid = patch.userId.trim();
+      const conflict = registeredUsers.some(
+        (u) => u.id !== target.id && u.userId.trim().toLowerCase() === nextUid.toLowerCase()
+      );
+      if (!nextUid || conflict) {
+        return { ok: false, error: 'User ID is invalid or already in use.' };
+      }
+    }
+    setRegisteredUsers((prev) =>
+      prev.map((u) =>
+        u.id === target.id
+          ? {
+              ...u,
+              ...patch,
+              userId: patch.userId ? patch.userId.trim() : u.userId,
+              fullName: patch.fullName !== undefined ? patch.fullName.trim() || u.fullName : u.fullName,
+              email: patch.email !== undefined ? patch.email.trim() || u.email : u.email,
+              phone: patch.phone !== undefined ? patch.phone.trim() : u.phone,
+            }
+          : u
+      )
+    );
+    if (patch.userId && target.userId === currentUserId) {
+      setCurrentUserId(patch.userId.trim());
+    }
+    showToast('Admin profile details updated');
+    return { ok: true };
+  };
+
+  const updateUserPassword = (
+    currentPwd: string,
+    newPwd: string
+  ): { ok: boolean; error?: string } => {
+    if (newPwd.trim().length < 6) {
+      return { ok: false, error: 'Password must be at least 6 characters.' };
+    }
+    const uid = (currentUserId || (userRole === 'admin' ? activeAdminUser.userId : profile.tradeId) || '')
+      .trim()
+      .toLowerCase();
+    const target = registeredUsers.find((u) => u.userId.trim().toLowerCase() === uid);
+    if (target) {
+      if (target.password && target.password !== currentPwd) {
+        return { ok: false, error: 'Current password is incorrect.' };
+      }
+      setRegisteredUsers((prev) =>
+        prev.map((u) => (u.id === target.id ? { ...u, password: newPwd.trim() } : u))
+      );
+    }
+    showToast('Account password updated');
+    return { ok: true };
   };
 
   const resetDiamondCriteria = () => {
@@ -1128,6 +1960,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const resetJewelleryCriteria = () => {
     setJewelleryCriteria({
       query: '',
+      origin: 'All',
       categories: [],
       metals: [],
       styles: [],
@@ -1136,8 +1969,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       labs: [],
       certifiedOnly: false,
       statuses: [],
+      locations: [],
+      priceFrom: '',
+      priceTo: '',
     });
     showToast('Jewellery filters cleared');
+  };
+
+  const mergeJewelleryFilterGroup = (
+    existing: string[],
+    incoming: string[]
+  ): { next: string[]; addedCount: number } => {
+    const next = [...existing];
+    let addedCount = 0;
+    incoming.forEach((raw) => {
+      const clean = raw.trim();
+      if (!clean) return;
+      if (!next.some((v) => v.toLowerCase() === clean.toLowerCase())) {
+        next.push(clean);
+        addedCount += 1;
+      }
+    });
+    return { next, addedCount };
+  };
+
+  const importJewelleryFilterOptions = (
+    incoming: Partial<JewelleryCustomFilterOptions>
+  ): number => {
+    const syncCats = mergeJewelleryFilterGroup(
+      jewelleryCustomFilters.categories,
+      incoming.categories || []
+    );
+    const syncMetals = mergeJewelleryFilterGroup(jewelleryCustomFilters.metals, incoming.metals || []);
+    const syncStyles = mergeJewelleryFilterGroup(jewelleryCustomFilters.styles, incoming.styles || []);
+    const syncLabs = mergeJewelleryFilterGroup(jewelleryCustomFilters.labs, incoming.labs || []);
+    const syncLocs = mergeJewelleryFilterGroup(jewelleryCustomFilters.locations, incoming.locations || []);
+    const estimatedAdded =
+      syncCats.addedCount +
+      syncMetals.addedCount +
+      syncStyles.addedCount +
+      syncLabs.addedCount +
+      syncLocs.addedCount;
+    setJewelleryCustomFilters((prev) => {
+      const catsRes = mergeJewelleryFilterGroup(prev.categories, incoming.categories || []);
+      const metalsRes = mergeJewelleryFilterGroup(prev.metals, incoming.metals || []);
+      const stylesRes = mergeJewelleryFilterGroup(prev.styles, incoming.styles || []);
+      const labsRes = mergeJewelleryFilterGroup(prev.labs, incoming.labs || []);
+      const locsRes = mergeJewelleryFilterGroup(prev.locations, incoming.locations || []);
+      const actualAdded =
+        catsRes.addedCount +
+        metalsRes.addedCount +
+        stylesRes.addedCount +
+        labsRes.addedCount +
+        locsRes.addedCount;
+      if (actualAdded === 0) return prev;
+      return {
+        categories: catsRes.next,
+        metals: metalsRes.next,
+        styles: stylesRes.next,
+        labs: labsRes.next,
+        locations: locsRes.next,
+      };
+    });
+    return estimatedAdded;
+  };
+
+  const addJewelleryFilterOption = (
+    group: keyof JewelleryCustomFilterOptions,
+    value: string
+  ) => {
+    const clean = value.trim();
+    if (!clean) return;
+    setJewelleryCustomFilters((prev) => {
+      if (prev[group].some((v) => v.toLowerCase() === clean.toLowerCase())) {
+        return prev;
+      }
+      return { ...prev, [group]: [...prev[group], clean] };
+    });
+    showToast(`Added "${clean}" to filter options`);
+  };
+
+  const removeJewelleryFilterOption = (
+    group: keyof JewelleryCustomFilterOptions,
+    value: string
+  ) => {
+    setJewelleryCustomFilters((prev) => ({
+      ...prev,
+      [group]: prev[group].filter((v) => v.toLowerCase() !== value.toLowerCase()),
+    }));
   };
 
   const toggleWatchlist = (id: string) => {
@@ -1338,7 +2257,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           title: `${g.carat.toFixed(2)} ct ${g.variety} · ${g.colorTone}`,
           subtitle: `${g.lab} #${g.certNumber}`,
           location: g.location,
-          totalPrice: applyBuyerPrice(g.totalPrice, 'gem'),
+          totalPrice: applyBuyerPrice(g.totalPrice, 'gem', g),
           image: g.image,
         };
       }
@@ -1351,7 +2270,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           title: j.title,
           subtitle: `${j.hallmarkLab} · ${j.sizing}`,
           location: j.location,
-          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery'),
+          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery', j),
           image: j.image,
         };
       }
@@ -1405,7 +2324,68 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const updateProfile = (patch: Partial<UserProfile>) => {
-    setProfile((prev) => ({ ...prev, ...patch }));
+    let nextComputedInitials = profile.initials;
+    if (patch.name !== undefined) {
+      const cleaned = patch.name.trim();
+      const computed = cleaned
+        .split(' ')
+        .filter(Boolean)
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      if (computed) nextComputedInitials = computed;
+    }
+
+    const nextProfile: UserProfile = {
+      ...profile,
+      ...patch,
+      initials: patch.initials || nextComputedInitials,
+    };
+    setProfile(nextProfile);
+
+    const activeUid = (currentUserId || nextProfile.tradeId || '').trim().toLowerCase();
+    if (activeUid) {
+      setRegisteredUsers((prev) =>
+        prev.map((u) => {
+          if (u.userId.trim().toLowerCase() !== activeUid) return u;
+          const isCust = u.accountType === 'Customer' || nextProfile.accountType === 'Customer';
+          return {
+            ...u,
+            fullName: nextProfile.name || u.fullName,
+            companyName: isCust ? undefined : (nextProfile.companyName ?? u.companyName),
+            email: nextProfile.email || u.email,
+            phone: nextProfile.phone || u.phone,
+            country:
+              (isCust ? nextProfile.cityCountry : nextProfile.hubs) ||
+              nextProfile.cityCountry ||
+              nextProfile.hubs ||
+              u.country,
+            tradeLicenseNo: isCust
+              ? (nextProfile.idNumber ?? u.tradeLicenseNo)
+              : (nextProfile.gst || u.tradeLicenseNo),
+            gstNo: isCust ? undefined : (nextProfile.gst ?? u.gstNo),
+            panNo: isCust ? undefined : (nextProfile.pan ?? u.panNo),
+            address: nextProfile.bourseAddress ?? u.address,
+          };
+        })
+      );
+
+      if (userRole === 'buyer') {
+        const displayName =
+          nextProfile.accountType === 'Customer'
+            ? nextProfile.name
+            : nextProfile.companyName || nextProfile.name;
+        const displayCity = nextProfile.cityCountry || nextProfile.hubs || 'Mumbai';
+        setMarkupClients((prev) =>
+          prev.map((c) =>
+            c.userId.trim().toLowerCase() === activeUid
+              ? { ...c, name: displayName || c.name, city: displayCity }
+              : c
+          )
+        );
+      }
+    }
   };
 
   const addKycDoc = (doc: Omit<KycDocument, 'id' | 'uploadedAt' | 'status'>) => {
@@ -1458,8 +2438,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const toggleSupplierFeed = (feedId: string) => {
+    let nextActive = true;
     setSupplierFeeds((prev) =>
-      prev.map((f) => (f.id === feedId ? { ...f, active: !f.active } : f))
+      prev.map((f) => {
+        if (f.id === feedId) {
+          nextActive = !f.active;
+          return { ...f, active: nextActive };
+        }
+        return f;
+      })
+    );
+    setSupplierMarkups((prev) =>
+      prev.map((r) => (r.feedId === feedId ? { ...r, active: nextActive } : r))
     );
   };
 
@@ -1719,21 +2709,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       defaultDiamondOrigin?: 'Natural' | 'Lab-Grown';
     }
   ) => {
-    let targetCategory: AdminStockCategory = category || 'Diamonds';
-    if (!category && csvText && supplierUploadAccess === 'all') {
+    if (!activeSupplierUploadPermission.allowCsvUpload) {
+      const msg = 'CSV bulk upload is disabled by Admin. Ask Admin for CSV upload permission.';
+      showToast(msg);
+      return { addedCount: 0, error: msg };
+    }
+
+    const canAnyDiamonds =
+      activeSupplierUploadPermission.allowNaturalDiamonds ||
+      activeSupplierUploadPermission.allowLabGrownDiamonds;
+
+    let targetCategory: AdminStockCategory = category || (canAnyDiamonds ? 'Diamonds' : activeSupplierUploadPermission.allowGems ? 'Gems' : 'Jewellery');
+    if (!category && csvText) {
       const firstLine = (csvText.split(/\r?\n/)[0] || '').toLowerCase();
       const fileLower = fileName.toLowerCase();
-      if (/variety|colortone|cutshape/.test(firstLine) || fileLower.includes('gem')) {
+      if (
+        activeSupplierUploadPermission.allowGems &&
+        (/variety|colortone|cutshape/.test(firstLine) || fileLower.includes('gem'))
+      ) {
         targetCategory = 'Gems';
-      } else if (/hallmark|settingstyle|metal/.test(firstLine) || fileLower.includes('jewel')) {
+      } else if (
+        activeSupplierUploadPermission.allowJewellery &&
+        (/hallmark|settingstyle|metal/.test(firstLine) || fileLower.includes('jewel'))
+      ) {
         targetCategory = 'Jewellery';
       }
-    } else if (supplierUploadAccess === 'diamonds') {
-      targetCategory = 'Diamonds';
+    }
+
+    if (targetCategory === 'Diamonds' && !canAnyDiamonds) {
+      const msg = 'Diamond upload requires Admin approval. Ask Admin below.';
+      showToast(msg);
+      return { addedCount: 0, category: targetCategory, error: msg };
+    }
+    if (targetCategory === 'Gems' && !activeSupplierUploadPermission.allowGems) {
+      const msg = 'Gemstone upload requires Admin approval. Ask Admin below.';
+      showToast(msg);
+      return { addedCount: 0, category: targetCategory, error: msg };
+    }
+    if (targetCategory === 'Jewellery' && !activeSupplierUploadPermission.allowJewellery) {
+      const msg = 'Jewellery upload requires Admin approval. Ask Admin below.';
+      showToast(msg);
+      return { addedCount: 0, category: targetCategory, error: msg };
+    }
+
+    let effectiveDefaultOrigin = options?.defaultDiamondOrigin;
+    if (targetCategory === 'Diamonds') {
+      if (
+        effectiveDefaultOrigin === 'Natural' &&
+        !activeSupplierUploadPermission.allowNaturalDiamonds
+      ) {
+        const msg = 'Natural diamond upload requires Admin approval.';
+        showToast(msg);
+        return { addedCount: 0, category: targetCategory, error: msg };
+      }
+      if (
+        effectiveDefaultOrigin === 'Lab-Grown' &&
+        !activeSupplierUploadPermission.allowLabGrownDiamonds
+      ) {
+        const msg = 'Lab-Grown diamond upload requires Admin approval.';
+        showToast(msg);
+        return { addedCount: 0, category: targetCategory, error: msg };
+      }
+      if (!effectiveDefaultOrigin) {
+        if (
+          activeSupplierUploadPermission.allowNaturalDiamonds &&
+          !activeSupplierUploadPermission.allowLabGrownDiamonds
+        ) {
+          effectiveDefaultOrigin = 'Natural';
+        } else if (
+          !activeSupplierUploadPermission.allowNaturalDiamonds &&
+          activeSupplierUploadPermission.allowLabGrownDiamonds
+        ) {
+          effectiveDefaultOrigin = 'Lab-Grown';
+        }
+      }
     }
 
     const res = publishCsvBatch(targetCategory, fileName, csvText, {
       ...options,
+      defaultDiamondOrigin: effectiveDefaultOrigin,
       source: 'supplier',
     });
 
@@ -1832,6 +2886,175 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('All listed stones added to Admin Memo');
   };
 
+  const removeStockItems = (
+    targets: Array<{
+      category?: 'diamonds' | 'gems' | 'jewellery';
+      id?: string;
+      stockId?: string;
+    }>,
+    options?: { silent?: boolean }
+  ): number => {
+    if (!targets.length) return 0;
+    const norm = (v?: string) => (v || '').trim().toLowerCase();
+    const targetIds = new Set<string>();
+    const targetStockIds = new Set<string>();
+    const diamondIds = new Set<string>();
+    const gemIds = new Set<string>();
+    const jewelIds = new Set<string>();
+
+    targets.forEach((t) => {
+      const tid = norm(t.id);
+      const tsid = norm(t.stockId);
+      if (tid) targetIds.add(tid);
+      if (tsid) targetStockIds.add(tsid);
+      if (!t.category || t.category === 'diamonds') {
+        if (tid) diamondIds.add(tid);
+        if (tsid) diamondIds.add(tsid);
+      }
+      if (!t.category || t.category === 'gems') {
+        if (tid) gemIds.add(tid);
+        if (tsid) gemIds.add(tsid);
+      }
+      if (!t.category || t.category === 'jewellery') {
+        if (tid) jewelIds.add(tid);
+        if (tsid) jewelIds.add(tsid);
+      }
+    });
+
+    const removedItemIds = new Set<string>();
+    let removedCount = 0;
+
+    const remainingDiamonds = diamonds.filter((d) => {
+      const match =
+        diamondIds.has(norm(d.id)) || diamondIds.has(norm(d.stockId));
+      if (match) {
+        removedItemIds.add(d.id);
+        targetStockIds.add(norm(d.stockId));
+        removedCount += 1;
+        return false;
+      }
+      return true;
+    });
+
+    const remainingGems = gemstones.filter((g) => {
+      const match =
+        gemIds.has(norm(g.id)) || gemIds.has(norm(g.stockId));
+      if (match) {
+        removedItemIds.add(g.id);
+        targetStockIds.add(norm(g.stockId));
+        removedCount += 1;
+        return false;
+      }
+      return true;
+    });
+
+    const remainingJewels = jewellery.filter((j) => {
+      const match =
+        jewelIds.has(norm(j.id)) || jewelIds.has(norm(j.stockId));
+      if (match) {
+        removedItemIds.add(j.id);
+        targetStockIds.add(norm(j.stockId));
+        removedCount += 1;
+        return false;
+      }
+      return true;
+    });
+
+    const remainingSupplier = supplierStock.filter((s) => {
+      const match =
+        targetIds.has(norm(s.id)) || targetStockIds.has(norm(s.stockId));
+      if (match) {
+        targetStockIds.add(norm(s.stockId));
+        return false;
+      }
+      return true;
+    });
+
+    const remainingMaster = adminMasterStock.filter((r) => {
+      const match =
+        targetIds.has(norm(r.id)) || targetStockIds.has(norm(r.stockId));
+      return !match;
+    });
+
+    const supplierRemoved = supplierStock.length - remainingSupplier.length;
+    const masterRemoved = adminMasterStock.length - remainingMaster.length;
+    const totalAffected = removedCount || supplierRemoved || masterRemoved;
+    if (totalAffected === 0) return 0;
+
+    if (remainingDiamonds.length !== diamonds.length) {
+      setDiamonds(remainingDiamonds);
+      if (removedItemIds.has(selectedDiamondId)) {
+        setSelectedDiamondId(remainingDiamonds[0]?.id || '');
+      }
+    }
+    if (remainingGems.length !== gemstones.length) {
+      setGemstones(remainingGems);
+      if (removedItemIds.has(selectedGemId)) {
+        setSelectedGemId(remainingGems[0]?.id || '');
+      }
+    }
+    if (remainingJewels.length !== jewellery.length) {
+      setJewellery(remainingJewels);
+      if (removedItemIds.has(selectedJewelleryId)) {
+        setSelectedJewelleryId(remainingJewels[0]?.id || '');
+      }
+    }
+    if (supplierRemoved > 0) setSupplierStock(remainingSupplier);
+    if (masterRemoved > 0) setAdminMasterStock(remainingMaster);
+
+    if (removedItemIds.size > 0) {
+      setWatchlistIds((prev) => prev.filter((id) => !removedItemIds.has(id)));
+      setBagIds((prev) => prev.filter((id) => !removedItemIds.has(id)));
+      setActiveHolds((prev) => prev.filter((h) => !removedItemIds.has(h.itemId)));
+    }
+
+    if (!options?.silent) {
+      showToast(
+        totalAffected === 1
+          ? `Removed stock lot${targets[0]?.stockId ? ` (${targets[0].stockId})` : ''}`
+          : `Removed ${totalAffected} stock lots`
+      );
+    }
+    return totalAffected;
+  };
+
+  const removeStockItem = (params: {
+    category?: 'diamonds' | 'gems' | 'jewellery';
+    id?: string;
+    stockId?: string;
+    silent?: boolean;
+  }): boolean => {
+    const count = removeStockItems([params], { silent: params.silent });
+    return count > 0;
+  };
+
+  const removeSupplierStockItem = (stockItemId: string): boolean => {
+    const target = supplierStock.find((s) => s.id === stockItemId);
+    if (!target) return false;
+    return removeStockItem({
+      category: target.category,
+      id: target.id,
+      stockId: target.stockId,
+    });
+  };
+
+  const removeAdminMasterStockRow = (rowId: string): boolean => {
+    const row = adminMasterStock.find((r) => r.id === rowId);
+    if (!row) return false;
+    return removeStockItem({
+      id: row.id,
+      stockId: row.stockId,
+    });
+  };
+
+  const removeStockBatch = (batchId: string): boolean => {
+    const exists = stockBatches.some((b) => b.id === batchId);
+    if (!exists) return false;
+    setStockBatches((prev) => prev.filter((b) => b.id !== batchId));
+    showToast(`Removed batch ${batchId}`);
+    return true;
+  };
+
   const sendChatMessage = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -1901,10 +3124,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const shortCity = applicant.city.split(',')[0].trim() || 'Mumbai';
       const generatedUserId =
         applicant.userId || `DDEAL-TRD-${Math.floor(4300 + Math.random() * 500)}`;
+      const matchedReg = registeredUsers.find(
+        (u) =>
+          (applicant.userId && u.userId.toLowerCase() === applicant.userId.toLowerCase()) ||
+          (u.companyName || u.fullName).toLowerCase() === applicant.name.toLowerCase()
+      );
       const newClient: ClientMarkupRule = {
         id: newClientId,
         userId: generatedUserId,
         name: applicant.name,
+        accountType: matchedReg?.accountType === 'Customer' ? 'Customer' : 'Company',
         city: shortCity,
         diamonds: 2.5,
         gems: 4.0,
@@ -1938,9 +3167,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(applicant ? `Rejected KYC for ${applicant.name}` : 'KYC application rejected');
   };
 
+  const removeKycApplicant = (applicantId: string) => {
+    const applicant = kycApplicants.find((k) => k.id === applicantId);
+    setKycApplicants((prev) => prev.filter((k) => k.id !== applicantId));
+    showToast(applicant ? `Removed KYC entry for ${applicant.name}` : 'KYC entry removed');
+  };
+
   const addClientMarkupRule = (input: {
     userId: string;
     name: string;
+    accountType?: 'Customer' | 'Company';
     city?: string;
     diamonds: number;
     gems: number;
@@ -1959,6 +3195,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const dPct = Number(input.diamonds) || 0;
     const gPct = Number(input.gems) || 0;
     const jPct = Number(input.jewellery) || 0;
+    const resolvedType: 'Customer' | 'Company' =
+      input.accountType ||
+      (cleanUserId.toLowerCase() === 'customer' ? 'Customer' : 'Company');
 
     if (existing) {
       setMarkupClients((prev) =>
@@ -1968,6 +3207,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 ...c,
                 userId: cleanUserId,
                 name: cleanName,
+                accountType: input.accountType || c.accountType || resolvedType,
                 city: input.city?.trim() || c.city,
                 diamonds: dPct,
                 gems: gPct,
@@ -1986,6 +3226,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       id: `c-${Date.now()}`,
       userId: cleanUserId,
       name: cleanName,
+      accountType: resolvedType,
       city: input.city?.trim() || 'Mumbai',
       diamonds: dPct,
       gems: gPct,
@@ -2043,12 +3284,174 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const removeClientMarkupRule = (clientId: string) => {
+    const target = markupClients.find((c) => c.id === clientId);
+    setMarkupClients((prev) => prev.filter((c) => c.id !== clientId));
+    if (selectedMarkupClientId === clientId) {
+      setSelectedMarkupClientId(null);
+    }
+    showToast(target ? `Removed markup rule for ${target.name}` : 'Markup rule removed');
+  };
+
+  const formatMarkupPctLabel = (pct: number) =>
+    `${pct >= 0 ? '+' : ''}${Number(pct).toFixed(1)}%`;
+
+  const addSupplierMarkupRule = (input: {
+    supplierCode: string;
+    name: string;
+    region?: string;
+    diamonds: number;
+    gems: number;
+    jewellery: number;
+  }): { ok: boolean; error?: string } => {
+    const cleanCode = input.supplierCode.trim().toUpperCase();
+    const cleanName = input.name.trim();
+    if (!cleanCode || !cleanName) {
+      return { ok: false, error: 'Enter both Supplier Code and Name.' };
+    }
+    const existing = supplierMarkups.find(
+      (s) =>
+        s.supplierCode.toLowerCase() === cleanCode.toLowerCase() ||
+        s.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    const dPct = Number(input.diamonds) || 0;
+    const gPct = Number(input.gems) || 0;
+    const jPct = Number(input.jewellery) || 0;
+
+    if (existing) {
+      setSupplierMarkups((prev) =>
+        prev.map((s) =>
+          s.id === existing.id
+            ? {
+                ...s,
+                supplierCode: cleanCode,
+                name: cleanName,
+                region: input.region?.trim() || s.region,
+                diamonds: dPct,
+                gems: gPct,
+                jewellery: jPct,
+                active: true,
+              }
+            : s
+        )
+      );
+      if (existing.feedId) {
+        setSupplierFeeds((prev) =>
+          prev.map((f) =>
+            f.id === existing.feedId
+              ? { ...f, active: true, markupLabel: formatMarkupPctLabel(dPct) }
+              : f
+          )
+        );
+      }
+      setSelectedSupplierMarkupId(existing.id);
+      showToast(`Updated supplier markup for ${cleanName}`);
+      return { ok: true };
+    }
+
+    const matchedFeed = supplierFeeds.find(
+      (f) =>
+        f.code.toLowerCase() === cleanCode.toLowerCase() ||
+        f.name.toLowerCase() === cleanName.toLowerCase()
+    );
+    const newRule: SupplierMarkupRule = {
+      id: `sm-${Date.now()}`,
+      feedId: matchedFeed?.id,
+      supplierCode: cleanCode,
+      name: cleanName,
+      region: input.region?.trim() || 'India',
+      diamonds: dPct,
+      gems: gPct,
+      jewellery: jPct,
+      active: true,
+    };
+    setSupplierMarkups((prev) => [newRule, ...prev]);
+    if (matchedFeed) {
+      setSupplierFeeds((prev) =>
+        prev.map((f) =>
+          f.id === matchedFeed.id
+            ? { ...f, active: true, markupLabel: formatMarkupPctLabel(dPct) }
+            : f
+        )
+      );
+    }
+    setSelectedSupplierMarkupId(newRule.id);
+    showToast(`Added supplier markup for ${cleanName}`);
+    return { ok: true };
+  };
+
+  const saveSupplierMarkup = (
+    ruleId: string,
+    rules: { diamonds: number; gems: number; jewellery: number; active?: boolean }
+  ) => {
+    const target = supplierMarkups.find((s) => s.id === ruleId);
+    const dPct = Number(rules.diamonds) || 0;
+    const gPct = Number(rules.gems) || 0;
+    const jPct = Number(rules.jewellery) || 0;
+    const nextActive = rules.active !== undefined ? rules.active : target?.active ?? true;
+
+    setSupplierMarkups((prev) =>
+      prev.map((s) =>
+        s.id === ruleId
+          ? {
+              ...s,
+              diamonds: dPct,
+              gems: gPct,
+              jewellery: jPct,
+              active: nextActive,
+            }
+          : s
+      )
+    );
+    if (target?.feedId) {
+      setSupplierFeeds((prev) =>
+        prev.map((f) =>
+          f.id === target.feedId
+            ? {
+                ...f,
+                active: nextActive,
+                markupLabel: formatMarkupPctLabel(dPct),
+              }
+            : f
+        )
+      );
+    }
+    showToast(
+      target ? `Updated supplier markup for ${target.name}` : 'Supplier markup saved'
+    );
+  };
+
+  const toggleSupplierMarkupActive = (ruleId: string) => {
+    const target = supplierMarkups.find((s) => s.id === ruleId);
+    if (!target) return;
+    const nextActive = !target.active;
+    setSupplierMarkups((prev) =>
+      prev.map((s) => (s.id === ruleId ? { ...s, active: nextActive } : s))
+    );
+    if (target.feedId) {
+      setSupplierFeeds((prev) =>
+        prev.map((f) => (f.id === target.feedId ? { ...f, active: nextActive } : f))
+      );
+    }
+    showToast(`${target.name} markup ${nextActive ? 'activated' : 'paused'}`);
+  };
+
+  const removeSupplierMarkupRule = (ruleId: string) => {
+    const target = supplierMarkups.find((s) => s.id === ruleId);
+    setSupplierMarkups((prev) => prev.filter((s) => s.id !== ruleId));
+    if (selectedSupplierMarkupId === ruleId) {
+      setSelectedSupplierMarkupId(null);
+    }
+    showToast(target ? `Removed supplier rule for ${target.name}` : 'Supplier markup rule removed');
+  };
+
   const matchedMarkupClient = (() => {
     const uid = (currentUserId || '').trim().toLowerCase();
     const pid = (profile.tradeId || '').trim().toLowerCase();
     const pCompany = (profile.companyName || '').trim().toLowerCase();
     const pName = (profile.name || '').trim().toLowerCase();
-    const kapadiaDemoIds = new Set(['ak4092', 'ddeal-trd-4092', 'customer', 'company']);
+    const isIndividualBuyer = profile.accountType === 'Customer' || uid === 'customer' || pid === 'customer';
+    const kapadiaDemoIds = new Set(['ak4092', 'ddeal-trd-4092', 'company']);
 
     const findMatch = (pool: ClientMarkupRule[]) =>
       pool.find((c) => {
@@ -2059,13 +3462,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const cname = c.name.trim().toLowerCase();
         return (pCompany && cname === pCompany) || (pName && cname === pName);
       }) ||
-      (kapadiaDemoIds.has(uid) || kapadiaDemoIds.has(pid)
-        ? pool.find((c) => {
-            const cid = c.userId.trim().toLowerCase();
-            const cname = c.name.trim().toLowerCase();
-            return cid === 'ak4092' || cid === 'ddeal-trd-4092' || cname.includes('kapadia');
-          })
-        : undefined);
+      (isIndividualBuyer
+        ? pool.find(
+            (c) =>
+              c.userId.trim().toLowerCase() === 'customer' || c.accountType === 'Customer'
+          )
+        : kapadiaDemoIds.has(uid) || kapadiaDemoIds.has(pid)
+          ? pool.find((c) => {
+              const cid = c.userId.trim().toLowerCase();
+              const cname = c.name.trim().toLowerCase();
+              return cid === 'ak4092' || cid === 'ddeal-trd-4092' || cname.includes('kapadia');
+            })
+          : undefined);
 
     return findMatch(markupClients.filter((c) => c.approved)) || findMatch(markupClients);
   })();
@@ -2198,19 +3606,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Reset feed & data access to full permissions for ${name}`);
   };
 
-  const activeBuyerFeedPermission: CustomerFeedPermission = (() => {
-    if (userRole !== 'buyer') {
-      return {
-        customerKey: 'staff',
-        customerName: profile.companyName,
-        userId: currentUserId || 'staff',
-        ...DEFAULT_CUSTOMER_FEED_PERMISSION_FIELDS,
-      };
-    }
-    const uid = matchedMarkupClient?.userId || currentUserId || profile.tradeId || 'AK4092';
-    const cname = matchedMarkupClient?.name || profile.companyName || profile.name;
-    return getCustomerFeedPermission(uid, cname);
-  })();
+  const activeBuyerFeedPermission: CustomerFeedPermission = {
+    customerKey: 'buyer-all',
+    customerName: profile.companyName || profile.name,
+    userId: currentUserId || 'buyer',
+    ...DEFAULT_CUSTOMER_FEED_PERMISSION_FIELDS,
+  };
 
   const getItemFeedSource = (
     stockId: string,
@@ -2250,43 +3651,320 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { source: 'supplier', feedId: 'feed-niv' };
   };
 
-  const isItemAllowedForBuyer = (params: {
+  // Buyers can view every item on the platform; only suppliers require Admin upload permissions.
+  const isItemAllowedForBuyer = (_params: {
     category: ItemCategory;
     stockId: string;
     origin?: 'Natural' | 'Lab-Grown';
     location?: string;
     badgeTag?: string;
-  }): boolean => {
-    if (userRole !== 'buyer') return true;
-    const perm = activeBuyerFeedPermission;
-    if (params.category === 'diamond') {
-      if (params.origin === 'Lab-Grown' && !perm.allowLabGrownDiamonds) return false;
-      if (params.origin !== 'Lab-Grown' && !perm.allowNaturalDiamonds) return false;
-    } else if (params.category === 'gem') {
-      if (!perm.allowGems) return false;
-    } else if (params.category === 'jewellery') {
-      if (!perm.allowJewellery) return false;
-    }
+  }): boolean => true;
 
-    const src = getItemFeedSource(params.stockId, params.location, params.badgeTag);
-    if (src.source === 'own') {
-      return perm.allowOwnStock;
+  const resolveSupplierPermKey = (supplierCode?: string, name?: string): string => {
+    const sc = (supplierCode || '').trim().toLowerCase();
+    const nm = (name || '').trim().toLowerCase();
+    if (
+      sc === 'supplier' ||
+      sc === 'sup-mum-02' ||
+      sc === 'feed-mum' ||
+      nm.includes('mehta') ||
+      nm.includes('mumbai sightholder')
+    ) {
+      return 'sup-mum-02';
     }
-    if (!perm.allowSupplierStock) return false;
-    if (src.feedId && !perm.allowedFeedIds.includes(src.feedId)) return false;
-    return true;
+    if (sc === 'sup-ant-04' || sc === 'feed-ant' || nm.includes('antwerp')) {
+      return 'sup-ant-04';
+    }
+    if (sc === 'sup-sur-07' || sc === 'feed-sur' || nm.includes('surat')) {
+      return 'sup-sur-07';
+    }
+    if (sc === 'feed-niv-01' || sc === 'feed-niv' || nm.includes('nivoda')) {
+      return 'feed-niv-01';
+    }
+    if (sc) return sc;
+    return nm.replace(/[^a-z0-9]+/g, '-') || 'sup-mum-02';
   };
 
-  const applyBuyerPrice = (baseUsd: number, category: ItemCategory): number => {
+  const allSupplierAccounts: SupplierAccountSummary[] = (() => {
+    const seen = new Map<string, SupplierAccountSummary>();
+    supplierFeeds.forEach((f) => {
+      const key = resolveSupplierPermKey(f.code, f.name);
+      if (!seen.has(key)) {
+        seen.set(key, {
+          supplierKey: key,
+          supplierCode: f.code,
+          name: f.name,
+          region: f.region,
+          active: f.active,
+        });
+      }
+    });
+    registeredUsers
+      .filter((u) => u.role === 'supplier')
+      .forEach((u) => {
+        const displayName = u.companyName || u.fullName;
+        const key = resolveSupplierPermKey(u.userId, displayName);
+        if (!seen.has(key)) {
+          seen.set(key, {
+            supplierKey: key,
+            supplierCode: u.userId,
+            name: displayName,
+            region: u.country || 'India',
+            active: u.approved,
+          });
+        }
+      });
+    return Array.from(seen.values());
+  })();
+
+  const getSupplierUploadPermission = (
+    supplierCode: string,
+    name: string
+  ): SupplierUploadPermission => {
+    const key = resolveSupplierPermKey(supplierCode, name);
+    const saved = supplierUploadPermissions[key];
+    if (!saved) {
+      return {
+        supplierKey: key,
+        supplierName: name,
+        supplierCode,
+        ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS,
+      };
+    }
+    return {
+      ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS,
+      ...saved,
+      supplierKey: key,
+      supplierName: saved.supplierName || name,
+      supplierCode: saved.supplierCode || supplierCode,
+    };
+  };
+
+  const updateSupplierUploadPermission = (
+    supplierCode: string,
+    name: string,
+    patch: Partial<Omit<SupplierUploadPermission, 'supplierKey' | 'supplierCode'>>
+  ) => {
+    const key = resolveSupplierPermKey(supplierCode, name);
+    setSupplierUploadPermissions((prev) => {
+      const current = prev[key]
+        ? {
+            ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS,
+            ...prev[key],
+            supplierKey: key,
+            supplierCode: prev[key].supplierCode || supplierCode,
+            supplierName: prev[key].supplierName || name,
+          }
+        : {
+            supplierKey: key,
+            supplierName: name,
+            supplierCode,
+            ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS,
+          };
+      const updated = {
+        ...current,
+        ...patch,
+        supplierKey: key,
+      };
+      if (key === 'sup-mum-02') {
+        setSupplierUploadAccessState(updated.allowGems || updated.allowJewellery ? 'all' : 'diamonds');
+      }
+      return {
+        ...prev,
+        [key]: updated,
+      };
+    });
+  };
+
+  const resetSupplierUploadPermission = (
+    supplierCode: string,
+    name: string,
+    preset: 'all' | 'diamonds' = 'all'
+  ) => {
+    const key = resolveSupplierPermKey(supplierCode, name);
+    const fields =
+      preset === 'all'
+        ? {
+            allowNaturalDiamonds: true,
+            allowLabGrownDiamonds: true,
+            allowGems: true,
+            allowJewellery: true,
+            allowCsvUpload: true,
+            allowSingleLot: true,
+            allowApiFtpSync: true,
+            allowPriceEdit: true,
+            allowMediaAndCerts: true,
+          }
+        : { ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS };
+    setSupplierUploadPermissions((prev) => ({
+      ...prev,
+      [key]: {
+        supplierKey: key,
+        supplierName: name,
+        supplierCode,
+        ...fields,
+      },
+    }));
+    if (key === 'sup-mum-02') {
+      setSupplierUploadAccessState(preset === 'all' ? 'all' : 'diamonds');
+    }
+    showToast(
+      preset === 'all'
+        ? `Allowed all item uploads & methods for ${name}`
+        : `Set ${name} upload access to Diamonds only`
+    );
+  };
+
+  const setSupplierUploadAccess = (scope: 'diamonds' | 'all') => {
+    setSupplierUploadAccessState(scope);
+    setSupplierUploadPermissions((prev) => {
+      const next = { ...prev };
+      allSupplierAccounts.forEach((sup) => {
+        const existing = next[sup.supplierKey] || {
+          supplierKey: sup.supplierKey,
+          supplierName: sup.name,
+          supplierCode: sup.supplierCode,
+          ...DEFAULT_SUPPLIER_UPLOAD_PERMISSION_FIELDS,
+        };
+        next[sup.supplierKey] = {
+          ...existing,
+          allowNaturalDiamonds: true,
+          allowLabGrownDiamonds: true,
+          allowGems: scope === 'all',
+          allowJewellery: scope === 'all',
+        };
+      });
+      return next;
+    });
+  };
+
+  const activeSupplierUploadPermission: SupplierUploadPermission = (() => {
+    const matchedReg = currentUserId
+      ? registeredUsers.find(
+          (u) =>
+            u.role === 'supplier' &&
+            u.userId.trim().toLowerCase() === currentUserId.trim().toLowerCase()
+        )
+      : undefined;
+    const code = matchedReg?.userId || 'SUP-MUM-02';
+    const name = matchedReg?.companyName || matchedReg?.fullName || 'Mehta Sightholders';
+    return getSupplierUploadPermission(code, name);
+  })();
+
+  const requestSupplierUploadAccess = (req: {
+    requestedNaturalDiamonds: boolean;
+    requestedLabGrownDiamonds: boolean;
+    requestedGems: boolean;
+    requestedJewellery: boolean;
+    note: string;
+  }): { ok: boolean; error?: string } => {
+    if (
+      !req.requestedNaturalDiamonds &&
+      !req.requestedLabGrownDiamonds &&
+      !req.requestedGems &&
+      !req.requestedJewellery
+    ) {
+      return { ok: false, error: 'Select at least one item category to request from Admin.' };
+    }
+    const sup = activeSupplierUploadPermission;
+    const newReq: SupplierUploadRequest = {
+      id: `sup-req-${Date.now()}`,
+      supplierKey: sup.supplierKey,
+      supplierName: sup.supplierName,
+      supplierCode: sup.supplierCode,
+      requestedNaturalDiamonds: req.requestedNaturalDiamonds,
+      requestedLabGrownDiamonds: req.requestedLabGrownDiamonds,
+      requestedGems: req.requestedGems,
+      requestedJewellery: req.requestedJewellery,
+      note: req.note.trim() || 'Requesting Admin approval to upload selected item categories.',
+      status: 'Pending',
+      createdAtLabel: 'Just now',
+    };
+    setSupplierUploadRequests((prev) => [newReq, ...prev]);
+    showToast('Upload item request sent to DDEAL Admin');
+    return { ok: true };
+  };
+
+  const approveSupplierUploadRequest = (requestId: string) => {
+    const target = supplierUploadRequests.find((r) => r.id === requestId);
+    if (!target) return;
+    const current = getSupplierUploadPermission(target.supplierCode, target.supplierName);
+    updateSupplierUploadPermission(target.supplierCode, target.supplierName, {
+      allowNaturalDiamonds: current.allowNaturalDiamonds || target.requestedNaturalDiamonds,
+      allowLabGrownDiamonds: current.allowLabGrownDiamonds || target.requestedLabGrownDiamonds,
+      allowGems: current.allowGems || target.requestedGems,
+      allowJewellery: current.allowJewellery || target.requestedJewellery,
+    });
+    setSupplierUploadRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'Approved' } : r))
+    );
+    showToast(`Approved upload items for ${target.supplierName}`);
+  };
+
+  const rejectSupplierUploadRequest = (requestId: string) => {
+    const target = supplierUploadRequests.find((r) => r.id === requestId);
+    if (!target) return;
+    setSupplierUploadRequests((prev) =>
+      prev.map((r) => (r.id === requestId ? { ...r, status: 'Rejected' } : r))
+    );
+    showToast(`Declined upload item request from ${target.supplierName}`);
+  };
+
+  const getItemSupplierMarkupPct = (
+    category: ItemCategory,
+    stockId?: string,
+    location?: string,
+    badgeTag?: string
+  ): number => {
+    if (!stockId) return 0;
+    const src = getItemFeedSource(stockId, location, badgeTag);
+    if (src.source !== 'supplier') return 0;
+    const cleanId = stockId.trim().toLowerCase();
+    const masterRow = adminMasterStock.find(
+      (r) => r.stockId.trim().toLowerCase() === cleanId
+    );
+    const rule =
+      (src.feedId && supplierMarkups.find((s) => s.feedId === src.feedId)) ||
+      (src.feedId === 'feed-mum' &&
+        supplierMarkups.find((s) => s.supplierCode.toLowerCase() === 'sup-mum-02')) ||
+      (masterRow &&
+        supplierMarkups.find(
+          (s) =>
+            s.name.toLowerCase().includes(masterRow.supplierName.toLowerCase()) ||
+            masterRow.supplierName.toLowerCase().includes(s.name.toLowerCase())
+        ));
+    if (!rule || !rule.active) return 0;
+    return category === 'diamond'
+      ? Number(rule.diamonds) || 0
+      : category === 'gem'
+        ? Number(rule.gems) || 0
+        : Number(rule.jewellery) || 0;
+  };
+
+  const applyBuyerPrice = (
+    baseUsd: number,
+    category: ItemCategory,
+    itemMeta?: { stockId?: string; location?: string; badgeTag?: string }
+  ): number => {
     if (userRole !== 'buyer') return baseUsd;
-    const pct =
+    const supplierPct = itemMeta?.stockId
+      ? getItemSupplierMarkupPct(
+          category,
+          itemMeta.stockId,
+          itemMeta.location,
+          itemMeta.badgeTag
+        )
+      : 0;
+    const customerPct =
       category === 'diamond'
         ? activeBuyerMarkup.diamonds
         : category === 'gem'
           ? activeBuyerMarkup.gems
           : activeBuyerMarkup.jewellery;
-    if (!pct) return baseUsd;
-    return Math.max(1, Math.round(baseUsd * (1 + pct / 100)));
+    const combinedPct = Number((supplierPct + customerPct).toFixed(2));
+    if (!combinedPct) return baseUsd;
+    const factor = Math.max(0.01, 1 + combinedPct / 100);
+    return Math.max(1, Math.round(baseUsd * factor));
   };
 
   const getBuyerDiamondPricing = (stone: DiamondItem) => {
@@ -2304,7 +3982,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             isRound ? 'round' : 'pear',
             activeSheet?.entries
           );
-    const markupPct = userRole === 'buyer' ? activeBuyerMarkup.diamonds : 0;
+    const supplierPct =
+      userRole === 'buyer'
+        ? getItemSupplierMarkupPct('diamond', stone.stockId, stone.location, stone.badgeTag)
+        : 0;
+    const customerPct = userRole === 'buyer' ? activeBuyerMarkup.diamonds : 0;
+    const markupPct = Number((supplierPct + customerPct).toFixed(2));
     if (!markupPct) {
       return {
         totalPrice: stone.totalPrice,
@@ -2314,9 +3997,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         baseTotalPrice: stone.totalPrice,
         basePricePerCarat: stone.pricePerCarat,
         markupPct: 0,
+        supplierMarkupPct: supplierPct,
+        customerMarkupPct: customerPct,
       };
     }
-    const factor = 1 + markupPct / 100;
+    const factor = Math.max(0.01, 1 + markupPct / 100);
     const pricePerCarat = Math.max(1, Math.round(stone.pricePerCarat * factor));
     const totalPrice = Math.max(1, Math.round(stone.totalPrice * factor));
     const rapPct = isFancy
@@ -2332,6 +4017,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       baseTotalPrice: stone.totalPrice,
       basePricePerCarat: stone.pricePerCarat,
       markupPct,
+      supplierMarkupPct: supplierPct,
+      customerMarkupPct: customerPct,
     };
   };
 
@@ -2425,6 +4112,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanVideo = input.videoLink?.trim() || undefined;
     const cleanCertUrl = input.certLink?.trim() || undefined;
 
+    if (input.source === 'supplier') {
+      const sp = activeSupplierUploadPermission;
+      if (!sp.allowSingleLot) {
+        return { ok: false, error: 'Single lot entry requires Admin permission.' };
+      }
+      if (category === 'Diamonds') {
+        if (!sp.allowNaturalDiamonds && !sp.allowLabGrownDiamonds) {
+          return { ok: false, error: 'Diamond uploads require Admin approval.' };
+        }
+        if (input.origin === 'Natural' && !sp.allowNaturalDiamonds) {
+          return { ok: false, error: 'Natural diamond upload requires Admin approval.' };
+        }
+        if (input.origin === 'Lab-Grown' && !sp.allowLabGrownDiamonds) {
+          return { ok: false, error: 'Lab-Grown diamond upload requires Admin approval.' };
+        }
+      } else if (category === 'Gems' && !sp.allowGems) {
+        return { ok: false, error: 'Gemstone upload requires Admin approval. Ask Admin first.' };
+      } else if (category === 'Jewellery' && !sp.allowJewellery) {
+        return { ok: false, error: 'Jewellery upload requires Admin approval. Ask Admin first.' };
+      }
+    }
+
     if (!cleanId) {
       return { ok: false, error: 'Enter a valid Stock ID.' };
     }
@@ -2446,7 +4155,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? parseFloat(caratMatch[1])
           : 1.5;
       const shapeMatch = cleanSpec.match(
-        /(Round|Oval|Princess|Emerald|Cushion|Pear|Marquise|Radiant|Asscher|Heart|Baguette)/i
+        /(Cir\.\s*Bril\.|Circular|Round|Oval|Princess|Emerald|Cushion|Cus\.\s*Mod\.|Cus\.\s*Bril\.|Pear|Marquise|Radiant|Sq\.\s*Rad\.|Sq\.\s*Emer\.|Asscher|Heart|Baguette|Tap\.\s*Bag\.|Tap\.\s*Bul\.|Trilliant|Briolette|Bullets|Calf|Flanders|Half\s*Moon|Hexagonal|Kite|Lozenge|Octagonal|Pentagonal|Rose|Shield|Square|Star|Trapezoid|Triangular|Epaulette|Eur\.\s*Cut\.|Old\s*Min\.)/i
       );
       const rawShape =
         input.shape?.trim() ||
@@ -2734,23 +4443,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'Bracelet',
         'Bangle',
         'Pendant',
+        'Other',
       ];
       const matchedCat =
-        input.jewelleryCategory ||
+        input.jewelleryCategory?.trim() ||
         categories.find((c) => cleanSpec.toLowerCase().includes(c.toLowerCase())) ||
         'Bracelet';
-      const imgMap: Record<JewelleryItem['category'], string> = {
+      const imgMap: Record<string, string> = {
         Ring: ASSETS.solitaireRing,
-        Necklace: ASSETS.emeraldPendant,
+        Necklace: ASSETS.necklaceJewellery,
         Earrings: ASSETS.studEarrings,
         Bracelet: ASSETS.tennisBracelet,
-        Bangle: ASSETS.tennisBracelet,
+        Bangle: ASSETS.bangleJewellery,
         Pendant: ASSETS.emeraldPendant,
+        Other: ASSETS.otherJewellery,
       };
       const newJewellery: JewelleryItem = {
         id: cleanId,
         stockId: cleanId,
         category: matchedCat,
+        origin:
+          input.origin ||
+          (/lab|cvd|hpht/i.test(`${cleanSpec} ${input.centerStone || ''} ${input.badgeTag || ''}`)
+            ? 'Lab-Grown'
+            : 'Natural'),
         title: input.title?.trim() || cleanSpec || `${totalCarat.toFixed(2)} ctw ${matchedCat}`,
         metal:
           input.metal?.trim() ||
@@ -2767,12 +4483,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         location: input.location?.trim() || 'Mumbai',
         availabilityLabel: input.availabilityLabel?.trim() || 'In Vault · Ready to Ship',
         totalPrice: Math.round(price),
-        image: cleanImage || imgMap[matchedCat],
+        image: cleanImage || imgMap[matchedCat] || ASSETS.otherJewellery,
         videoUrl: cleanVideo,
         certUrl: cleanCertUrl,
         badgeTag: input.badgeTag?.trim() || 'New Upload',
       };
       setJewellery((prev) => [newJewellery, ...prev.filter((j) => j.id !== cleanId)]);
+      importJewelleryFilterOptions({
+        categories: [newJewellery.category],
+        metals: [newJewellery.metal],
+        styles: [newJewellery.settingStyle],
+        labs: newJewellery.hallmarkLab
+          .split('·')
+          .map((s) => s.trim())
+          .filter((s) => s && !/^(750|pt950)$/i.test(s)),
+        locations: [newJewellery.location],
+      });
       const lotSource: 'own' | 'supplier' = input.source === 'supplier' ? 'supplier' : 'own';
       if (lotSource === 'supplier') {
         const supItem = jewelleryToSupplierStockItem(newJewellery);
@@ -3216,24 +4942,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           addedCount += 1;
         } else {
           const badgeTag = badgeTagRaw || 'CSV Batch';
-          const catInput = getCsvValue(rowMap, ['category', 'type'], cols[1] || 'Ring');
-          const jCategories: JewelleryItem['category'][] = [
+          const catInput = getCsvValue(rowMap, ['category', 'type'], cols[1] || 'Ring').trim();
+          const jCategories: string[] = [
             'Ring',
             'Necklace',
             'Earrings',
             'Bracelet',
             'Bangle',
             'Pendant',
+            'Other',
           ];
           const jCat =
-            jCategories.find((c) => catInput.toLowerCase().includes(c.toLowerCase())) || 'Ring';
-          const imgMap: Record<JewelleryItem['category'], string> = {
+            jCategories.find((c) => catInput.toLowerCase().includes(c.toLowerCase())) ||
+            catInput ||
+            'Ring';
+          const imgMap: Record<string, string> = {
             Ring: ASSETS.solitaireRing,
-            Necklace: ASSETS.emeraldPendant,
+            Necklace: ASSETS.necklaceJewellery,
             Earrings: ASSETS.studEarrings,
             Bracelet: ASSETS.tennisBracelet,
-            Bangle: ASSETS.tennisBracelet,
+            Bangle: ASSETS.bangleJewellery,
             Pendant: ASSETS.emeraldPendant,
+            Other: ASSETS.otherJewellery,
           };
           const metal = getCsvValue(rowMap, ['metal', 'purity'], cols[2] || '18K White Gold');
           const totalCarat = parseCsvNumber(
@@ -3246,10 +4976,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               6500
             )
           );
+          const csvOriginRaw = getCsvValue(rowMap, ['origin', 'diamondorigin', 'stoneorigin'], '');
+          const csvOrigin: 'Natural' | 'Lab-Grown' = /lab|cvd|hpht/i.test(
+            `${csvOriginRaw} ${cols.join(' ')}`
+          )
+            ? 'Lab-Grown'
+            : 'Natural';
           const item: JewelleryItem = {
             id: stockId,
             stockId,
             category: jCat,
+            origin: csvOrigin,
             title: getCsvValue(rowMap, ['title', 'name'], `${metal} ${jCat}`),
             metal,
             settingStyle: getCsvValue(rowMap, ['settingstyle', 'setting'], 'Solitaire'),
@@ -3266,13 +5003,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             location,
             availabilityLabel: getCsvValue(rowMap, ['availabilitylabel', 'availability'], 'In Vault · Ready to Ship'),
             totalPrice,
-            image: imageLink || imgMap[jCat],
+            image: imageLink || imgMap[jCat] || ASSETS.otherJewellery,
             videoUrl: videoLink || undefined,
             certUrl: certLink || undefined,
             badgeTag,
           };
           addedJewellery.push(item);
           setJewellery((prev) => [item, ...prev.filter((j) => j.id !== stockId)]);
+          importJewelleryFilterOptions({
+            categories: [item.category],
+            metals: [item.metal],
+            styles: [item.settingStyle],
+            labs: item.hallmarkLab
+              .split('·')
+              .map((s) => s.trim())
+              .filter((s) => s && !/^(750|pt950)$/i.test(s)),
+            locations: [item.location],
+          });
           newMasterRows.push({
             id: `am-${stockId}`,
             stockId,
@@ -3428,6 +5175,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return updatedCount;
   };
 
+  const applyWhiteOriginRapPct = (origin: 'Natural' | 'Lab-Grown', rapPct: number): number => {
+    const cleanPct = Number(Math.max(-99.5, Math.min(200, rapPct)).toFixed(2));
+    const roundSheet = rapaportRoundSheet || DEFAULT_ROUND_RAPAPORT_SHEET;
+    const pearSheet = rapaportPearSheet || DEFAULT_PEAR_RAPAPORT_SHEET;
+    let updatedCount = 0;
+
+    const updatedDiamonds = diamonds.map((d) => {
+      if (d.origin !== origin || extractFancyParts(d).isFancy) {
+        return d;
+      }
+      updatedCount += 1;
+      return applyRapaportPriceToDiamond({ ...d, rapPct: cleanPct }, roundSheet, pearSheet);
+    });
+
+    setDiamonds(updatedDiamonds);
+    syncMasterStockPrices(updatedDiamonds);
+    showToast(
+      `Applied ${cleanPct > 0 ? `+${cleanPct}` : cleanPct}% Rap to ${updatedCount} White ${origin} diamond${updatedCount === 1 ? '' : 's'}`
+    );
+    return updatedCount;
+  };
+
+  const updateDiamondRapPct = (diamondId: string, rapPct: number): boolean => {
+    const cleanPct = Number(Math.max(-99.5, Math.min(200, rapPct)).toFixed(2));
+    const roundSheet = rapaportRoundSheet || DEFAULT_ROUND_RAPAPORT_SHEET;
+    const pearSheet = rapaportPearSheet || DEFAULT_PEAR_RAPAPORT_SHEET;
+    let updated = false;
+    const updatedDiamonds = diamonds.map((d) => {
+      if (d.id !== diamondId || extractFancyParts(d).isFancy) {
+        return d;
+      }
+      updated = true;
+      return applyRapaportPriceToDiamond({ ...d, rapPct: cleanPct }, roundSheet, pearSheet);
+    });
+    if (!updated) return false;
+    setDiamonds(updatedDiamonds);
+    syncMasterStockPrices(updatedDiamonds);
+    showToast(`Updated Rap % to ${cleanPct > 0 ? `+${cleanPct}` : cleanPct}%`);
+    return true;
+  };
+
   const clearRapaportSheet = (sheetType: RapaportSheetType) => {
     if (sheetType === 'round') {
       setRapaportRoundSheet(null);
@@ -3436,6 +5224,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setRapaportPearSheet(null);
       showToast('Cleared Pear (Fancy Shapes) Rapaport PDF');
     }
+  };
+
+  const resetRapaportDefaults = () => {
+    const roundCount = diamonds.filter(
+      (d) => !extractFancyParts(d).isFancy && isRoundShape(d.shape)
+    ).length;
+    const pearCount = diamonds.filter(
+      (d) => !extractFancyParts(d).isFancy && !isRoundShape(d.shape)
+    ).length;
+    const nextRound: RapaportSheetMeta = {
+      ...DEFAULT_ROUND_RAPAPORT_SHEET,
+      updatedStones: roundCount,
+    };
+    const nextPear: RapaportSheetMeta = {
+      ...DEFAULT_PEAR_RAPAPORT_SHEET,
+      updatedStones: pearCount,
+    };
+    setRapaportRoundSheet(nextRound);
+    setRapaportPearSheet(nextPear);
+    const updatedDiamonds = diamonds.map((d) =>
+      applyRapaportPriceToDiamond(d, nextRound, nextPear)
+    );
+    setDiamonds(updatedDiamonds);
+    syncMasterStockPrices(updatedDiamonds);
+    showToast(
+      `Loaded Dec 4, 2026 Round (${nextRound.parsedCells} cells) & Pear/All Fancy (${nextPear.parsedCells} cells) Rapaport lists · updated ${roundCount + pearCount} stones`
+    );
   };
 
   const value: AppContextValue = {
@@ -3448,7 +5263,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     signOut,
     registerKycUser,
     registeredUsers,
+    activeAdminUser,
+    blockedUserIds,
+    removedUserIds,
     approveRegisteredUser,
+    toggleBlockUser,
+    removeUserAccount,
+    addAdminAccount,
+    updateAdminProfile,
+    updateUserPassword,
     language,
     setLanguage,
     t,
@@ -3472,6 +5295,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     jewelleryCriteria,
     setJewelleryCriteria,
     resetJewelleryCriteria,
+    jewelleryCustomFilters,
+    addJewelleryFilterOption,
+    removeJewelleryFilterOption,
+    importJewelleryFilterOptions,
     watchlistIds,
     toggleWatchlist,
     activeHolds,
@@ -3511,6 +5338,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     toggleSupplierFeed,
     supplierStock,
     toggleSupplierStockLive,
+    removeSupplierStockItem,
     updateSupplierStockPrice,
     uploadSupplierCsv,
     supplierTransactions,
@@ -3520,6 +5348,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     adminMasterStock,
     toggleAdminMasterMemo,
     addAllAdminMasterMemo,
+    removeAdminMasterStockRow,
+    removeStockItem,
+    removeStockItems,
+    removeStockBatch,
     chatOpen,
     setChatOpen,
     chatMessages,
@@ -3530,14 +5362,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast,
     adminConsoleTab,
     setAdminConsoleTab,
+    adminKycTab,
+    setAdminKycTab,
+    adminMarkupTab,
+    setAdminMarkupTab,
     kycApplicants,
     promoteKycApplicantToMarkup,
     rejectKycApplicant,
+    removeKycApplicant,
     markupClients,
     selectedMarkupClientId,
     setSelectedMarkupClientId,
     addClientMarkupRule,
     saveClientMarkup,
+    removeClientMarkupRule,
+    supplierMarkups,
+    selectedSupplierMarkupId,
+    setSelectedSupplierMarkupId,
+    addSupplierMarkupRule,
+    saveSupplierMarkup,
+    toggleSupplierMarkupActive,
+    removeSupplierMarkupRule,
     activeBuyerMarkup,
     applyBuyerPrice,
     getBuyerDiamondPricing,
@@ -3548,7 +5393,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     rapaportPearSheet,
     uploadRapaportPdf,
     reapplyRapaportPricing,
+    applyWhiteOriginRapPct,
+    updateDiamondRapPct,
     clearRapaportSheet,
+    resetRapaportDefaults,
     allCustomerAccounts,
     customerFeedPermissions,
     getCustomerFeedPermission,
@@ -3557,6 +5405,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     activeBuyerFeedPermission,
     getItemFeedSource,
     isItemAllowedForBuyer,
+    allSupplierAccounts,
+    supplierUploadPermissions,
+    getSupplierUploadPermission,
+    updateSupplierUploadPermission,
+    resetSupplierUploadPermission,
+    activeSupplierUploadPermission,
+    supplierUploadRequests,
+    requestSupplierUploadAccess,
+    approveSupplierUploadRequest,
+    rejectSupplierUploadRequest,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

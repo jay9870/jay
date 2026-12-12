@@ -77,7 +77,7 @@ export const BagScreen: React.FC = () => {
           subtitle: `${!isBuyer || perm.showCertificates ? `${g.lab} #${g.certNumber}` : 'Certified'} · ${
             !isBuyer || perm.showLocation ? g.origin : 'Trade Vault'
           }`,
-          totalPrice: applyBuyerPrice(g.totalPrice, 'gem'),
+          totalPrice: applyBuyerPrice(g.totalPrice, 'gem', g),
           image: g.image,
         };
       }
@@ -99,7 +99,7 @@ export const BagScreen: React.FC = () => {
           stockId: j.stockId,
           title: j.title,
           subtitle: `${!isBuyer || perm.showCertificates ? j.hallmarkLab : 'Hallmarked'} · ${j.sizing}`,
-          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery'),
+          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery', j),
           image: j.image,
         };
       }

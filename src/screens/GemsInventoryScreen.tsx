@@ -27,6 +27,7 @@ export const GemsInventoryScreen: React.FC = () => {
     applyBuyerPrice,
     activeBuyerFeedPermission,
     isItemAllowedForBuyer,
+    removeStockItem,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
@@ -36,6 +37,7 @@ export const GemsInventoryScreen: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | 'available' | 'memo'>('all');
   const [sortMode, setSortMode] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
   const [showAllIgnoreCriteria, setShowAllIgnoreCriteria] = useState(false);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   useEffect(() => {
     setQuery(gemCriteria.query || '');
@@ -68,8 +70,8 @@ export const GemsInventoryScreen: React.FC = () => {
     });
     if (sortMode === 'newest') return list;
     return [...list].sort((a, b) => {
-      const aPpc = applyBuyerPrice(a.pricePerCarat, 'gem');
-      const bPpc = applyBuyerPrice(b.pricePerCarat, 'gem');
+      const aPpc = applyBuyerPrice(a.pricePerCarat, 'gem', a);
+      const bPpc = applyBuyerPrice(b.pricePerCarat, 'gem', b);
       return sortMode === 'price-asc' ? aPpc - bPpc : bPpc - aPpc;
     });
   }, [gemstones, gemCriteria, query, statusFilter, sortMode, showAllIgnoreCriteria, applyBuyerPrice, isItemAllowedForBuyer]);
@@ -243,8 +245,8 @@ export const GemsInventoryScreen: React.FC = () => {
             const hold = activeHolds.find((h) => h.itemId === gem.id);
             const memo = memos.find((m) => m.itemId === gem.id);
             const title = `${gem.carat.toFixed(2)} ct ${gem.variety} · ${gem.colorTone}`;
-            const gemTotalPrice = applyBuyerPrice(gem.totalPrice, 'gem');
-            const gemPricePerCarat = applyBuyerPrice(gem.pricePerCarat, 'gem');
+            const gemTotalPrice = applyBuyerPrice(gem.totalPrice, 'gem', gem);
+            const gemPricePerCarat = applyBuyerPrice(gem.pricePerCarat, 'gem', gem);
 
             return (
               <article
@@ -365,7 +367,57 @@ export const GemsInventoryScreen: React.FC = () => {
                       </>
                     )}
                   </div>
-                  {isAdmin || (isBuyer && !perm.allowTradeActions) ? (
+                  {isAdmin ? (
+                    <div className="flex items-center gap-gutter-sm">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedGemId(gem.id);
+                          navigateTo('gemstone-detail');
+                        }}
+                        className="flex-1 inline-flex items-center justify-center px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-light-primary font-label text-label-md hover:border-light-primary"
+                      >
+                        View Stock Details
+                      </button>
+                      {confirmRemoveId === gem.id ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              removeStockItem({
+                                category: 'gems',
+                                id: gem.id,
+                                stockId: gem.stockId,
+                              });
+                              setConfirmRemoveId(null);
+                            }}
+                            className="px-2.5 py-2 rounded bg-light-error text-white font-label text-label-sm"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveId(null)}
+                            className="px-2.5 py-2 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Remove ${gem.stockId}`}
+                          onClick={() => setConfirmRemoveId(gem.id)}
+                          className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded border border-light-error/40 bg-light-surface text-light-error font-label text-label-md hover:bg-light-error-container/20 shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-label-lg" aria-hidden="true">
+                            delete_outline
+                          </span>
+                          <span>Remove</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : isBuyer && !perm.allowTradeActions ? (
                     <button
                       type="button"
                       onClick={() => {

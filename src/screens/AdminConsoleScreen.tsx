@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BottomNav } from '../components/BottomNav';
+import { AdminMarkupManager } from '../components/AdminMarkupManager';
+import { AdminUserManagementPanel } from '../components/AdminUserManagementPanel';
 import { RapaportManagerPanel } from '../components/RapaportManagerPanel';
 import { useApp } from '../context/AppContext';
 import { AdminStockCategory } from '../types';
+import { readSpreadsheetAsCsvText } from '../utils/excelParser';
 import { isRoundShape, lookupRapaportUsdPerCarat } from '../utils/rapaportParser';
 import {
   extractFancyParts,
@@ -50,17 +53,23 @@ export const AdminConsoleScreen: React.FC = () => {
     navigateTo,
     setChatOpen,
     kycApplicants,
+    registeredUsers,
     promoteKycApplicantToMarkup,
     rejectKycApplicant,
-    markupClients,
-    addClientMarkupRule,
-    saveClientMarkup,
+    removeKycApplicant,
     stockBatches,
     addSingleStockLot,
     publishCsvBatch,
+    diamonds,
+    gemstones,
+    jewellery,
+    removeStockItem,
+    removeStockItems,
+    removeStockBatch,
     setDiamondCriteria,
     setGemCriteria,
     setJewelleryCriteria,
+    jewelleryCustomFilters,
     rapaportRoundSheet,
     rapaportPearSheet,
     showToast,
@@ -136,7 +145,7 @@ export const AdminConsoleScreen: React.FC = () => {
   const [gemTransparencyInput, setGemTransparencyInput] = useState('Eye Clean');
 
   // Jewellery specifics
-  const [jewelCatInput, setJewelCatInput] = useState<'Ring' | 'Necklace' | 'Earrings' | 'Bracelet' | 'Bangle' | 'Pendant'>('Bracelet');
+  const [jewelCatInput, setJewelCatInput] = useState<string>('Bracelet');
   const [jewelMetalInput, setJewelMetalInput] = useState('18K White Gold');
   const [jewelSettingInput, setJewelSettingInput] = useState('4-Prong Basket');
   const [jewelCenterInput, setJewelCenterInput] = useState('');
@@ -146,53 +155,16 @@ export const AdminConsoleScreen: React.FC = () => {
 
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [markupDrafts, setMarkupDrafts] = useState<
-    Record<string, { diamonds: string; gems: string; jewellery: string }>
-  >({});
-  const [showAddMarkupForm, setShowAddMarkupForm] = useState(false);
-  const [newMarkupUserId, setNewMarkupUserId] = useState('');
-  const [newMarkupName, setNewMarkupName] = useState('');
-  const [newMarkupCity, setNewMarkupCity] = useState('Mumbai');
-  const [newMarkupDiamonds, setNewMarkupDiamonds] = useState('2.5');
-  const [newMarkupGems, setNewMarkupGems] = useState('4.0');
-  const [newMarkupJewellery, setNewMarkupJewellery] = useState('5.0');
-  const [newMarkupError, setNewMarkupError] = useState<string | null>(null);
+  // Admin Live Stock Manager (search + single/bulk remove)
+  const [stockManageCat, setStockManageCat] = useState<'all' | 'diamonds' | 'gems' | 'jewellery'>('all');
+  const [stockManageQuery, setStockManageQuery] = useState('');
+  const [stockManageShowAll, setStockManageShowAll] = useState(false);
+  const [confirmRemoveLotKey, setConfirmRemoveLotKey] = useState<string | null>(null);
+  const [selectedLotKeys, setSelectedLotKeys] = useState<string[]>([]);
+  const [kycConsoleView, setKycConsoleView] = useState<'users' | 'kyc'>('users');
+  const [confirmRemoveConsoleKycId, setConfirmRemoveConsoleKycId] = useState<string | null>(null);
 
   const sampleSectionRef = useRef<HTMLElement | null>(null);
-
-  useEffect(() => {
-    setMarkupDrafts((prev) => {
-      const next: Record<string, { diamonds: string; gems: string; jewellery: string }> = {};
-      markupClients.forEach((c) => {
-        next[c.id] = prev[c.id] ?? {
-          diamonds: String(c.diamonds),
-          gems: String(c.gems),
-          jewellery: String(c.jewellery),
-        };
-      });
-      return next;
-    });
-  }, [markupClients]);
-
-  const handleAddMarkupCustomer = (e: React.FormEvent) => {
-    e.preventDefault();
-    setNewMarkupError(null);
-    const res = addClientMarkupRule({
-      userId: newMarkupUserId,
-      name: newMarkupName,
-      city: newMarkupCity,
-      diamonds: parseFloat(newMarkupDiamonds) || 0,
-      gems: parseFloat(newMarkupGems) || 0,
-      jewellery: parseFloat(newMarkupJewellery) || 0,
-    });
-    if (!res.ok) {
-      setNewMarkupError(res.error || 'Enter Customer User ID and Name.');
-      return;
-    }
-    setNewMarkupUserId('');
-    setNewMarkupName('');
-    setShowAddMarkupForm(false);
-  };
 
   const effectiveDiamondCarat = Math.max(
     0.01,
@@ -277,10 +249,10 @@ export const AdminConsoleScreen: React.FC = () => {
       setCaratInput(caratMatch[1]);
     }
     const shapeMatch = val.match(
-      /(Round|Oval|Princess|Emerald|Cushion|Pear|Marquise|Radiant|Asscher|Heart|Baguette)/i
+      /(Cir\.\s*Bril\.|Circular|Round|Oval|Princess|Emerald|Cushion|Cus\.\s*Mod\.|Cus\.\s*Bril\.|Pear|Marquise|Radiant|Sq\.\s*Rad\.|Sq\.\s*Emer\.|Asscher|Heart|Baguette|Tap\.\s*Bag\.|Tap\.\s*Bul\.|Trilliant|Briolette|Bullets|Calf|Flanders|Half\s*Moon|Hexagonal|Kite|Lozenge|Octagonal|Pentagonal|Rose|Shield|Square|Star|Trapezoid|Triangular|Epaulette|Eur\.\s*Cut\.|Old\s*Min\.)/i
     );
     if (shapeMatch) {
-      setShapeInput(shapeMatch[1].charAt(0).toUpperCase() + shapeMatch[1].slice(1).toLowerCase());
+      setShapeInput(shapeMatch[1].charAt(0).toUpperCase() + shapeMatch[1].slice(1));
     }
     const specFancyMatch = val.match(
       /(?:(?:Fancy|Faint|Very\s+Light|Light)\s+)?(?:Intense|Vivid|Deep|Dark|Light)?\s*(?:Brownish|Grayish|Greyish|Greenish|Orangy|Pinkish|Purplish|Yellowish|Bluish)?\s*(?:Yellow|Pink|Blue|Green|Brown|Orange|Champagne|Cognac|Chameleon|Red|Gray|Black)/i
@@ -410,6 +382,7 @@ export const AdminConsoleScreen: React.FC = () => {
     } else {
       setJewelleryCriteria({
         query: '',
+        origin: 'All',
         categories: [],
         metals: [],
         styles: [],
@@ -442,17 +415,22 @@ export const AdminConsoleScreen: React.FC = () => {
       csvDiamondOrigin !== 'auto' ? csvDiamondOrigin : undefined;
     if (selectedFile) {
       const lowerName = selectedFile.name.toLowerCase();
-      if (!lowerName.endsWith('.csv') && !lowerName.endsWith('.txt')) {
-        setUploadError('Export Excel sheets as .csv (CSV UTF-8) before uploading.');
+      if (
+        !lowerName.endsWith('.csv') &&
+        !lowerName.endsWith('.txt') &&
+        !lowerName.endsWith('.xlsx') &&
+        !lowerName.endsWith('.xls')
+      ) {
+        setUploadError('Please upload a .xlsx, .xls, or .csv spreadsheet.');
         return;
       }
       try {
-        csvText = await selectedFile.text();
+        csvText = await readSpreadsheetAsCsvText(selectedFile);
         if (!detectedOrigin && /lab-grown|cvd|hpht/i.test(csvText)) {
           detectedOrigin = 'Lab-Grown';
         }
       } catch {
-        setUploadError('Could not read the selected CSV file.');
+        setUploadError('Could not read the selected Excel or CSV file.');
         return;
       }
     } else {
@@ -1031,7 +1009,7 @@ export const AdminConsoleScreen: React.FC = () => {
                               </button>
                             </div>
                             <span className="font-mono text-[11px] text-light-primary tabular-nums">
-                              Rap: ${liveRapListUsd.toLocaleString('en-US')}/ct · {effectiveDiamondCarat.toFixed(2)} ct
+                              Rap ({effectiveIsRound ? 'Round' : 'Pear/Fancy'}): ${liveRapListUsd.toLocaleString('en-US')}/ct · {effectiveDiamondCarat.toFixed(2)} ct
                             </span>
                           </div>
                           <div className="grid grid-cols-3 gap-2">
@@ -1588,12 +1566,34 @@ export const AdminConsoleScreen: React.FC = () => {
                       <span className="font-label text-label-sm text-light-on-surface-variant">Category</span>
                       <select
                         value={jewelCatInput}
-                        onChange={(e) => setJewelCatInput(e.target.value as typeof jewelCatInput)}
+                        onChange={(e) => setJewelCatInput(e.target.value)}
                         className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
                       >
-                        {(['Ring', 'Necklace', 'Earrings', 'Bracelet', 'Bangle', 'Pendant'] as const).map((c) => (
+                        {Array.from(
+                          new Set([
+                            'Ring',
+                            'Necklace',
+                            'Earrings',
+                            'Bracelet',
+                            'Bangle',
+                            'Pendant',
+                            'Other',
+                            ...(jewelleryCustomFilters.categories || []),
+                          ])
+                        ).map((c) => (
                           <option key={c} value={c}>{c}</option>
                         ))}
+                      </select>
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Diamond Origin</span>
+                      <select
+                        value={originInput}
+                        onChange={(e) => setOriginInput(e.target.value as 'Natural' | 'Lab-Grown')}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
+                      >
+                        <option value="Natural">Natural</option>
+                        <option value="Lab-Grown">Lab-Grown</option>
                       </select>
                     </label>
                     <label className="flex flex-col gap-1">
@@ -1717,6 +1717,256 @@ export const AdminConsoleScreen: React.FC = () => {
               </form>
             </section>
 
+            {/* Live Inventory Manager (Remove Single or Bulk Stock) */}
+            {(() => {
+              const allLiveLots: Array<{
+                key: string;
+                category: 'diamonds' | 'gems' | 'jewellery';
+                id: string;
+                stockId: string;
+                title: string;
+                subtitle: string;
+                totalPrice: number;
+              }> = [
+                ...diamonds.map((d) => ({
+                  key: `diamonds:${d.id}`,
+                  category: 'diamonds' as const,
+                  id: d.id,
+                  stockId: d.stockId,
+                  title: `${d.carat.toFixed(2)} ct ${d.shape} · ${d.color} ${d.clarity}`,
+                  subtitle: `${d.origin} · ${d.lab} #${d.certNumber} · ${d.location}`,
+                  totalPrice: d.totalPrice,
+                })),
+                ...gemstones.map((g) => ({
+                  key: `gems:${g.id}`,
+                  category: 'gems' as const,
+                  id: g.id,
+                  stockId: g.stockId,
+                  title: `${g.carat.toFixed(2)} ct ${g.variety} · ${g.colorTone}`,
+                  subtitle: `${g.origin} · ${g.lab} #${g.certNumber} · ${g.location}`,
+                  totalPrice: g.totalPrice,
+                })),
+                ...jewellery.map((j) => ({
+                  key: `jewellery:${j.id}`,
+                  category: 'jewellery' as const,
+                  id: j.id,
+                  stockId: j.stockId,
+                  title: j.title,
+                  subtitle: `${j.category} · ${j.hallmarkLab} · ${j.location}`,
+                  totalPrice: j.totalPrice,
+                })),
+              ];
+              const q = stockManageQuery.trim().toLowerCase();
+              const filteredLots = allLiveLots.filter((lot) => {
+                if (stockManageCat !== 'all' && lot.category !== stockManageCat) return false;
+                if (!q) return true;
+                return `${lot.stockId} ${lot.title} ${lot.subtitle}`.toLowerCase().includes(q);
+              });
+              const visibleLots = stockManageShowAll ? filteredLots : filteredLots.slice(0, 12);
+              const allVisibleSelected =
+                visibleLots.length > 0 && visibleLots.every((l) => selectedLotKeys.includes(l.key));
+
+              return (
+                <section
+                  aria-label="Manage and remove live stock"
+                  className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-title text-title-md text-light-on-surface">
+                        Manage &amp; Remove Stock
+                      </h2>
+                      <p className="font-body text-label-sm text-light-on-surface-variant">
+                        Remove single or multiple lots from Live Inventory &amp; Supplier Feed
+                      </p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-sm bg-light-surface-container-low font-mono text-label-sm text-light-primary tabular-nums shrink-0">
+                      {filteredLots.length} Lots
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1 p-1 rounded-md bg-light-surface-container-low border border-light-outline-variant">
+                    {(
+                      [
+                        { id: 'all', label: `All (${allLiveLots.length})` },
+                        { id: 'diamonds', label: `Diam (${diamonds.length})` },
+                        { id: 'gems', label: `Gems (${gemstones.length})` },
+                        { id: 'jewellery', label: `Jewel (${jewellery.length})` },
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setStockManageCat(cat.id);
+                          setSelectedLotKeys([]);
+                          setConfirmRemoveLotKey(null);
+                        }}
+                        className={`py-1.5 px-1 rounded font-label text-[11px] transition-colors ${
+                          stockManageCat === cat.id
+                            ? 'bg-light-primary text-light-on-primary'
+                            : 'text-light-on-surface-variant hover:text-light-on-surface'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2">
+                    <span className="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">
+                      search
+                    </span>
+                    <input
+                      type="search"
+                      value={stockManageQuery}
+                      onChange={(e) => setStockManageQuery(e.target.value)}
+                      placeholder="Search Stock ID, cert #, spec..."
+                      aria-label="Search live stock to remove"
+                      className="flex-1 bg-transparent border-0 p-0 font-body text-label-md text-light-on-surface focus:outline-none"
+                    />
+                  </div>
+
+                  {visibleLots.length > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedLotKeys(
+                            allVisibleSelected ? [] : visibleLots.map((l) => l.key)
+                          )
+                        }
+                        className="font-label text-label-sm text-light-primary hover:underline"
+                      >
+                        {allVisibleSelected
+                          ? 'Clear Selection'
+                          : `Select Visible (${visibleLots.length})`}
+                      </button>
+                      {selectedLotKeys.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const targets = allLiveLots
+                              .filter((l) => selectedLotKeys.includes(l.key))
+                              .map((l) => ({
+                                category: l.category,
+                                id: l.id,
+                                stockId: l.stockId,
+                              }));
+                            removeStockItems(targets);
+                            setSelectedLotKeys([]);
+                            setConfirmRemoveLotKey(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-error text-white font-label text-label-sm"
+                        >
+                          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                            delete_outline
+                          </span>
+                          <span>Remove Selected ({selectedLotKeys.length})</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {filteredLots.length === 0 ? (
+                    <p className="py-4 text-center font-body text-label-sm text-light-on-surface-variant">
+                      No matching stock lots found.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      {visibleLots.map((lot) => (
+                        <div
+                          key={lot.key}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 flex items-center justify-between gap-2"
+                        >
+                          <div className="flex items-start gap-2 min-w-0 flex-1">
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${lot.stockId}`}
+                              checked={selectedLotKeys.includes(lot.key)}
+                              onChange={(e) => {
+                                setSelectedLotKeys((prev) =>
+                                  e.target.checked
+                                    ? [...prev, lot.key]
+                                    : prev.filter((k) => k !== lot.key)
+                                );
+                              }}
+                              className="mt-0.5 accent-light-primary w-4 h-4 rounded shrink-0"
+                            />
+                            <div className="min-w-0 flex flex-col">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-mono-sm text-light-primary tabular-nums">
+                                  {lot.stockId}
+                                </span>
+                                <span className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
+                                  ${lot.totalPrice.toLocaleString('en-US')}
+                                </span>
+                              </div>
+                              <p className="font-label text-label-sm text-light-on-surface truncate">
+                                {lot.title}
+                              </p>
+                              <p className="font-body text-[11px] text-light-on-surface-variant truncate">
+                                {lot.subtitle}
+                              </p>
+                            </div>
+                          </div>
+                          {confirmRemoveLotKey === lot.key ? (
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  removeStockItem({
+                                    category: lot.category,
+                                    id: lot.id,
+                                    stockId: lot.stockId,
+                                  });
+                                  setConfirmRemoveLotKey(null);
+                                  setSelectedLotKeys((prev) => prev.filter((k) => k !== lot.key));
+                                }}
+                                className="px-2 py-1 rounded bg-light-error text-white font-label text-[11px]"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveLotKey(null)}
+                                className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface font-label text-[11px]"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Remove ${lot.stockId}`}
+                              onClick={() => setConfirmRemoveLotKey(lot.key)}
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded border border-light-error/40 bg-light-surface text-light-error font-label text-label-sm hover:bg-light-error-container/20"
+                            >
+                              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                                delete_outline
+                              </span>
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      {filteredLots.length > 12 && (
+                        <button
+                          type="button"
+                          onClick={() => setStockManageShowAll((v) => !v)}
+                          className="w-full py-1.5 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-primary hover:bg-light-surface-container-low"
+                        >
+                          {stockManageShowAll
+                            ? 'Show Fewer'
+                            : `Show All ${filteredLots.length} Lots`}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
             {/* Recent Upload Batches */}
             <section className="flex flex-col gap-gutter-sm">
               <h2 className="font-title text-title-md text-light-on-surface">
@@ -1728,17 +1978,29 @@ export const AdminConsoleScreen: React.FC = () => {
                     key={b.id}
                     className="rounded-md border border-light-outline-variant bg-light-surface px-3.5 py-2.5 flex items-center justify-between gap-2"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-mono text-mono-sm text-light-on-surface">
                         {b.id} · {b.category}
                       </p>
-                      <p className="font-body text-label-sm text-light-on-surface-variant">
+                      <p className="font-body text-label-sm text-light-on-surface-variant truncate">
                         {b.summary} · {b.timeLabel}
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-sm bg-emerald-50 text-emerald-800 border border-emerald-200 font-label text-label-sm">
-                      {b.status}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="px-2 py-0.5 rounded-sm bg-emerald-50 text-emerald-800 border border-emerald-200 font-label text-label-sm">
+                        {b.status}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeStockBatch(b.id)}
+                        aria-label={`Remove batch ${b.id}`}
+                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-error/40 text-light-error hover:bg-light-error-container/20"
+                      >
+                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                          delete_outline
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1833,302 +2095,152 @@ export const AdminConsoleScreen: React.FC = () => {
           </section>
         )}
 
-        {/* TAB 3: CLIENT PRICE MARKUP */}
-        {adminConsoleTab === 'markup' && (
-          <div className="flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-title text-title-md text-light-on-surface">
-                Customer Price Rules
-              </h2>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewMarkupError(null);
-                    setShowAddMarkupForm((v) => !v);
-                  }}
-                  className="px-2.5 py-1 rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-light-surface-container-low"
-                >
-                  {showAddMarkupForm ? 'Cancel' : '+ Add Customer'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('admin-markup')}
-                  className="font-label text-label-sm text-light-primary hover:underline tabular-nums"
-                >
-                  Full Screen ({markupClients.length})
-                </button>
-              </div>
-            </div>
+        {/* TAB 3: CLIENT & SUPPLIER PRICE MARKUP */}
+        {adminConsoleTab === 'markup' && <AdminMarkupManager compact />}
 
-            {showAddMarkupForm && (
-              <form
-                onSubmit={handleAddMarkupCustomer}
-                className="rounded-md border border-light-primary bg-light-surface p-card-padding flex flex-col gap-2.5"
-              >
-                <h3 className="font-title text-title-sm text-light-on-surface">
-                  Add Customer Price Markup
-                </h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      User ID *
-                    </span>
-                    <input
-                      type="text"
-                      value={newMarkupUserId}
-                      onChange={(e) => setNewMarkupUserId(e.target.value)}
-                      placeholder="e.g. AK4092 or customer"
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-mono text-label-md"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      City
-                    </span>
-                    <input
-                      type="text"
-                      value={newMarkupCity}
-                      onChange={(e) => setNewMarkupCity(e.target.value)}
-                      placeholder="Mumbai"
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-body text-label-md"
-                    />
-                  </label>
-                </div>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Customer / Company Name *
-                  </span>
-                  <input
-                    type="text"
-                    value={newMarkupName}
-                    onChange={(e) => setNewMarkupName(e.target.value)}
-                    placeholder="e.g. Kapadia Jewels Pvt. Ltd."
-                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-body text-label-md"
-                  />
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">Diamonds %</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={newMarkupDiamonds}
-                      onChange={(e) => setNewMarkupDiamonds(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">Gems %</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={newMarkupGems}
-                      onChange={(e) => setNewMarkupGems(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">Jewellery %</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      value={newMarkupJewellery}
-                      onChange={(e) => setNewMarkupJewellery(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                    />
-                  </label>
-                </div>
-                {newMarkupError && (
-                  <p className="font-body text-label-sm text-light-error">{newMarkupError}</p>
-                )}
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
-                >
-                  Save &amp; Activate Customer Rule
-                </button>
-              </form>
-            )}
-
-            {markupClients.map((c) => {
-              const draft = markupDrafts[c.id] || {
-                diamonds: String(c.diamonds),
-                gems: String(c.gems),
-                jewellery: String(c.jewellery),
-              };
-              const dVal = parseFloat(draft.diamonds) || 0;
-              const previewPrice = Math.round(10000 * (1 + dVal / 100));
-
-              return (
-                <article
-                  key={c.id}
-                  className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-title text-title-md text-light-on-surface">
-                        {c.name}
-                      </h3>
-                      <p className="font-mono text-mono-sm text-light-on-surface-variant">
-                        {c.userId} · {c.city}
-                      </p>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-sm font-label text-label-sm ${
-                        c.approved
-                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200'
-                      }`}
-                    >
-                      {c.approved ? 'Approved' : 'Pending Markup'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-light-on-surface-variant">Diamonds %</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={draft.diamonds}
-                        onChange={(e) =>
-                          setMarkupDrafts((prev) => ({
-                            ...prev,
-                            [c.id]: { ...draft, diamonds: e.target.value },
-                          }))
-                        }
-                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-light-on-surface-variant">Gems %</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={draft.gems}
-                        onChange={(e) =>
-                          setMarkupDrafts((prev) => ({
-                            ...prev,
-                            [c.id]: { ...draft, gems: e.target.value },
-                          }))
-                        }
-                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-light-on-surface-variant">Jewellery %</span>
-                      <input
-                        type="number"
-                        step="0.5"
-                        value={draft.jewellery}
-                        onChange={(e) =>
-                          setMarkupDrafts((prev) => ({
-                            ...prev,
-                            [c.id]: { ...draft, jewellery: e.target.value },
-                          }))
-                        }
-                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-md tabular-nums"
-                      />
-                    </label>
-                  </div>
-
-                  <div className="rounded bg-light-surface-container-low px-3 py-2 flex items-center justify-between text-label-sm">
-                    <span className="font-label text-light-on-surface-variant">$10,000 Base Diamond</span>
-                    <span className="font-mono text-mono-md text-light-primary tabular-nums">
-                      ${previewPrice.toLocaleString()}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      saveClientMarkup(c.id, {
-                        diamonds: parseFloat(draft.diamonds) || 0,
-                        gems: parseFloat(draft.gems) || 0,
-                        jewellery: parseFloat(draft.jewellery) || 0,
-                      })
-                    }
-                    className="w-full py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
-                  >
-                    {c.approved ? 'Update Markup' : 'Approve & Apply Markup'}
-                  </button>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        {/* TAB 3: KYC APPROVALS */}
+        {/* TAB 4: USER IDS & KYC APPROVALS */}
         {adminConsoleTab === 'kyc' && (
           <div className="flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-title text-title-md text-light-on-surface">
-                Pending KYC Approvals
-              </h2>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-light-surface-container-low border border-light-outline-variant">
               <button
                 type="button"
-                onClick={() => navigateTo('admin-kyc')}
-                className="font-label text-label-sm text-light-primary hover:underline tabular-nums"
+                onClick={() => setKycConsoleView('users')}
+                className={`py-2 px-2 rounded font-label text-label-sm transition-colors ${
+                  kycConsoleView === 'users'
+                    ? 'bg-light-primary text-light-on-primary shadow-sm'
+                    : 'text-light-on-surface hover:bg-light-surface'
+                }`}
               >
-                Full Queue ({kycApplicants.length})
+                User IDs ({registeredUsers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setKycConsoleView('kyc')}
+                className={`py-2 px-2 rounded font-label text-label-sm transition-colors ${
+                  kycConsoleView === 'kyc'
+                    ? 'bg-light-primary text-light-on-primary shadow-sm'
+                    : 'text-light-on-surface hover:bg-light-surface'
+                }`}
+              >
+                Pending KYC ({pendingKycList.length})
               </button>
             </div>
 
-            {pendingKycList.length === 0 ? (
-              <div className="rounded-md border border-light-outline-variant bg-light-surface p-6 text-center flex flex-col gap-2 items-center">
-                <span className="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">
-                  verified_user
-                </span>
-                <p className="font-body text-label-md text-light-on-surface-variant">
-                  All KYC applications reviewed.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('admin-kyc')}
-                  className="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
-                >
-                  View All Applicants
-                </button>
-              </div>
+            {kycConsoleView === 'users' ? (
+              <AdminUserManagementPanel compact />
             ) : (
-              pendingKycList.map((k) => (
-                <article
-                  key={k.id}
-                  className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-title text-title-md text-light-on-surface">{k.name}</h3>
-                      <p className="font-body text-label-sm text-light-on-surface-variant">
-                        {k.city} · {k.submittedLabel}
-                      </p>
-                      <p className="font-mono text-mono-sm text-light-on-surface-variant mt-0.5">
-                        {k.gst} · {k.docs}
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-sm bg-amber-50 text-amber-800 border border-amber-200 font-label text-label-sm">
-                      {k.status}
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-title text-title-md text-light-on-surface">
+                    Pending KYC Approvals
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('admin-kyc')}
+                    className="font-label text-label-sm text-light-primary hover:underline tabular-nums"
+                  >
+                    Full Queue ({kycApplicants.length})
+                  </button>
+                </div>
+
+                {pendingKycList.length === 0 ? (
+                  <div className="rounded-md border border-light-outline-variant bg-light-surface p-6 text-center flex flex-col gap-2 items-center">
+                    <span className="material-symbols-outlined text-title-lg text-light-primary" aria-hidden="true">
+                      verified_user
                     </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-gutter-sm pt-2 border-t border-light-surface-container">
+                    <p className="font-body text-label-md text-light-on-surface-variant">
+                      All KYC applications reviewed.
+                    </p>
                     <button
                       type="button"
-                      onClick={() => rejectKycApplicant(k.id)}
-                      className="py-2 rounded border border-light-error/40 text-light-error font-label text-label-sm hover:bg-light-error-container/20"
+                      onClick={() => navigateTo('admin-kyc')}
+                      className="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
                     >
-                      Reject
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => promoteKycApplicantToMarkup(k.id)}
-                      className="py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
-                    >
-                      Approve KYC
+                      View All Applicants
                     </button>
                   </div>
-                </article>
-              ))
+                ) : (
+                  pendingKycList.map((k) => (
+                    <article
+                      key={k.id}
+                      className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-title text-title-md text-light-on-surface">{k.name}</h3>
+                          {k.userId && (
+                            <p className="font-mono text-mono-sm text-light-primary font-semibold">
+                              User ID: {k.userId}
+                            </p>
+                          )}
+                          <p className="font-body text-label-sm text-light-on-surface-variant">
+                            {k.city} · {k.submittedLabel}
+                          </p>
+                          <p className="font-mono text-mono-sm text-light-on-surface-variant mt-0.5">
+                            {k.gst} · {k.docs}
+                          </p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-sm bg-amber-50 text-amber-800 border border-amber-200 font-label text-label-sm">
+                          {k.status}
+                        </span>
+                      </div>
+                      {confirmRemoveConsoleKycId === k.id ? (
+                        <div className="pt-2 border-t border-light-surface-container flex items-center justify-between gap-2">
+                          <span className="font-label text-label-sm text-light-error">
+                            Remove KYC entry?
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                removeKycApplicant(k.id);
+                                setConfirmRemoveConsoleKycId(null);
+                              }}
+                              className="px-2.5 py-1.5 rounded bg-light-error text-white font-label text-label-sm"
+                            >
+                              Confirm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveConsoleKycId(null)}
+                              className="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-gutter-sm pt-2 border-t border-light-surface-container">
+                          <button
+                            type="button"
+                            onClick={() => rejectKycApplicant(k.id)}
+                            className="flex-1 py-2 rounded border border-light-error/40 text-light-error font-label text-label-sm hover:bg-light-error-container/20"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => promoteKycApplicantToMarkup(k.id)}
+                            className="flex-1 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
+                          >
+                            Approve KYC
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmRemoveConsoleKycId(k.id)}
+                            aria-label={`Remove KYC entry for ${k.name}`}
+                            className="px-2.5 py-2 rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-error hover:border-light-error/40"
+                          >
+                            <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                              delete_outline
+                            </span>
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  ))
+                )}
+              </>
             )}
           </div>
         )}

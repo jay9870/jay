@@ -117,19 +117,28 @@ function isNoneValue(val?: string): boolean {
   return v === '' || v === 'none' || v === 'nil' || v === 'na' || v === 'n/a' || v === '-';
 }
 
-export function normalizeFancyIntensity(raw?: string): string | undefined {
+function matchIntensityAlias(raw?: string): string | undefined {
   if (!raw || isNoneValue(raw)) return undefined;
   const cleaned = raw.trim();
+  if (isWhiteGradeString(cleaned)) return undefined;
   for (const [pattern, canonical] of INTENSITY_ALIASES) {
     if (pattern.test(cleaned)) return canonical;
   }
-  return toTitleCase(cleaned);
+  return undefined;
+}
+
+export function normalizeFancyIntensity(raw?: string): string | undefined {
+  if (!raw || isNoneValue(raw)) return undefined;
+  const cleaned = raw.trim();
+  if (isWhiteGradeString(cleaned)) return undefined;
+  return matchIntensityAlias(cleaned) || toTitleCase(cleaned);
 }
 
 export function normalizeFancyOvertone(raw?: string): string | undefined {
   if (!raw) return undefined;
   const cleaned = raw.trim();
   if (isNoneValue(cleaned)) return 'None';
+  if (isWhiteGradeString(cleaned)) return undefined;
   for (const [pattern, canonical] of OVERTONE_ALIASES) {
     if (pattern.test(cleaned)) return canonical;
   }
@@ -139,6 +148,7 @@ export function normalizeFancyOvertone(raw?: string): string | undefined {
 export function normalizeFancyMainColor(raw?: string): string | undefined {
   if (!raw || isNoneValue(raw)) return undefined;
   const cleaned = raw.trim();
+  if (isWhiteGradeString(cleaned)) return undefined;
   for (const [pattern, canonical] of MAIN_COLOR_ALIASES) {
     if (pattern.test(cleaned)) return canonical;
   }
@@ -150,7 +160,7 @@ function isWhiteGradeString(raw: string): boolean {
   const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
   if (!cleaned) return false;
   if (/^[D-Z]$/.test(cleaned)) return true;
-  if (/^[D-Z]-[D-Z]$/.test(cleaned)) return true;
+  if (/^[D-Z][-–~][D-Z]$/.test(cleaned)) return true;
   if (/^(DE|EF|FG|GH|HI|IJ|JK|KL|LM|MN|NO|OP|PQ|QR|RS|ST|TU|UV|VW|WX|XY|YZ)$/.test(cleaned)) {
     return true;
   }
@@ -178,7 +188,17 @@ export function resolveFancyDiamondColor(input: {
   const explicitOvertone = normalizeFancyOvertone(input.fancyOvertone);
   const explicitMainColor = normalizeFancyMainColor(input.fancyColor);
 
-  const parsedIntensity = shorthand?.fancyIntensity || normalizeFancyIntensity(rawColor);
+  const hasExplicitFancy =
+    Boolean(explicitIntensity) ||
+    Boolean(explicitMainColor) ||
+    (Boolean(explicitOvertone) && explicitOvertone !== 'None');
+
+  if (!hasExplicitFancy && (!rawColor || isWhiteGradeString(rawColor))) {
+    const white = rawColor ? rawColor.toUpperCase() : 'D';
+    return { isFancy: false, color: white };
+  }
+
+  const parsedIntensity = shorthand?.fancyIntensity || matchIntensityAlias(rawColor);
   const parsedOvertone =
     shorthand?.fancyOvertone ||
     (rawColor
@@ -192,9 +212,7 @@ export function resolveFancyDiamondColor(input: {
   const parsedMainColor = shorthand?.fancyColor || normalizeFancyMainColor(rawColor);
 
   const hasFancyCue =
-    Boolean(explicitIntensity) ||
-    Boolean(explicitMainColor) ||
-    (Boolean(explicitOvertone) && explicitOvertone !== 'None') ||
+    hasExplicitFancy ||
     Boolean(shorthand) ||
     Boolean(parsedIntensity) ||
     Boolean(parsedMainColor) ||
@@ -220,7 +238,7 @@ export function resolveFancyDiamondColor(input: {
   const finalMainColor =
     explicitMainColor ||
     parsedMainColor ||
-    (rawColor && !isWhiteGradeString(rawColor) && !normalizeFancyIntensity(rawColor)
+    (rawColor && !isWhiteGradeString(rawColor) && !matchIntensityAlias(rawColor)
       ? toTitleCase(rawColor)
       : 'Yellow');
 

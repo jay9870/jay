@@ -85,7 +85,7 @@ export const WatchlistScreen: React.FC = () => {
             !isBuyer || perm.showLocation ? g.origin : 'Trade Vault'
           }`,
           location: !isBuyer || perm.showLocation ? g.location : 'Trade Vault',
-          totalPrice: applyBuyerPrice(g.totalPrice, 'gem'),
+          totalPrice: applyBuyerPrice(g.totalPrice, 'gem', g),
           image: g.image,
           badge: !isBuyer || perm.showCertificates ? g.lab : 'Certified',
         };
@@ -109,7 +109,7 @@ export const WatchlistScreen: React.FC = () => {
           title: j.title,
           subtitle: `${!isBuyer || perm.showCertificates ? j.hallmarkLab : 'Hallmarked'} · ${j.sizing}`,
           location: !isBuyer || perm.showLocation ? j.location : 'Trade Vault',
-          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery'),
+          totalPrice: applyBuyerPrice(j.totalPrice, 'jewellery', j),
           image: j.image,
           badge: j.category,
         };

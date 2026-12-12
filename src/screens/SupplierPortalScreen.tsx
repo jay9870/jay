@@ -8,6 +8,7 @@ import {
   SupplierTransactionType,
 } from '../types';
 import { getDirectCertUrl } from '../utils/certUrl';
+import { readSpreadsheetAsCsvText } from '../utils/excelParser';
 import { isRoundShape, lookupRapaportUsdPerCarat } from '../utils/rapaportParser';
 import {
   extractFancyParts,
@@ -65,9 +66,13 @@ export const SupplierPortalScreen: React.FC = () => {
   const {
     supplierKycDocs,
     renewSupplierKycDoc,
-    supplierUploadAccess,
+    activeSupplierUploadPermission,
+    supplierUploadRequests,
+    requestSupplierUploadAccess,
     supplierStock,
     toggleSupplierStockLive,
+    removeSupplierStockItem,
+    removeStockItems,
     updateSupplierStockPrice,
     uploadSupplierCsv,
     addSingleStockLot,
@@ -98,6 +103,8 @@ export const SupplierPortalScreen: React.FC = () => {
   const [stockSearch, setStockSearch] = useState('');
   const [expandedStockId, setExpandedStockId] = useState<string | null>(null);
   const [editingStockId, setEditingStockId] = useState<string | null>(null);
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [selectedRemoveIds, setSelectedRemoveIds] = useState<string[]>([]);
   const [draftPrice, setDraftPrice] = useState('');
   const [draftPerCarat, setDraftPerCarat] = useState('');
   const [draftRapPct, setDraftRapPct] = useState('');
@@ -153,8 +160,88 @@ export const SupplierPortalScreen: React.FC = () => {
   const [payoutCurrency, setPayoutCurrency] = useState<PayoutCurrencyCode>('USD');
   const [invoiceFileLabel, setInvoiceFileLabel] = useState('INV-2026-319.pdf');
 
-  const effectiveUploadCategory: AdminStockCategory =
-    supplierUploadAccess === 'diamonds' ? 'Diamonds' : uploadCategory;
+  // Ask Admin What Items to Upload request state
+  const [reqNatural, setReqNatural] = useState(true);
+  const [reqLabGrown, setReqLabGrown] = useState(true);
+  const [reqGems, setReqGems] = useState(true);
+  const [reqJewellery, setReqJewellery] = useState(true);
+  const [reqNote, setReqNote] = useState('');
+  const [reqError, setReqError] = useState<string | null>(null);
+  const [askAdminOpenInUpload, setAskAdminOpenInUpload] = useState(false);
+
+  const canUploadDiamonds =
+    activeSupplierUploadPermission.allowNaturalDiamonds ||
+    activeSupplierUploadPermission.allowLabGrownDiamonds;
+  const canUploadGems = activeSupplierUploadPermission.allowGems;
+  const canUploadJewellery = activeSupplierUploadPermission.allowJewellery;
+
+  const isCategoryAllowedForSupplier = (cat: AdminStockCategory): boolean => {
+    if (cat === 'Diamonds') return canUploadDiamonds;
+    if (cat === 'Gems') return canUploadGems;
+    return canUploadJewellery;
+  };
+
+  const firstPermittedCategory: AdminStockCategory | null = canUploadDiamonds
+    ? 'Diamonds'
+    : canUploadGems
+      ? 'Gems'
+      : canUploadJewellery
+        ? 'Jewellery'
+        : null;
+
+  const effectiveUploadCategory: AdminStockCategory = isCategoryAllowedForSupplier(uploadCategory)
+    ? uploadCategory
+    : firstPermittedCategory || 'Diamonds';
+
+  useEffect(() => {
+    if (
+      !activeSupplierUploadPermission.allowNaturalDiamonds &&
+      activeSupplierUploadPermission.allowLabGrownDiamonds
+    ) {
+      setSupOrigin('Lab-Grown');
+      setSupLab('IGI');
+      setCsvDiamondOrigin('Lab-Grown');
+    } else if (
+      activeSupplierUploadPermission.allowNaturalDiamonds &&
+      !activeSupplierUploadPermission.allowLabGrownDiamonds
+    ) {
+      setSupOrigin('Natural');
+      setSupLab('GIA');
+      setCsvDiamondOrigin('Natural');
+    }
+  }, [
+    activeSupplierUploadPermission.allowNaturalDiamonds,
+    activeSupplierUploadPermission.allowLabGrownDiamonds,
+  ]);
+
+  const approvedCategoryLabels = [
+    activeSupplierUploadPermission.allowNaturalDiamonds ? 'Natural Diamonds' : null,
+    activeSupplierUploadPermission.allowLabGrownDiamonds ? 'Lab-Grown' : null,
+    activeSupplierUploadPermission.allowGems ? 'Gemstones' : null,
+    activeSupplierUploadPermission.allowJewellery ? 'Jewellery' : null,
+  ].filter(Boolean) as string[];
+
+  const supplierOwnRequests = supplierUploadRequests.filter(
+    (r) => r.supplierKey === activeSupplierUploadPermission.supplierKey
+  );
+
+  const handleSubmitUploadRequest = (e: React.FormEvent) => {
+    e.preventDefault();
+    setReqError(null);
+    const res = requestSupplierUploadAccess({
+      requestedNaturalDiamonds: reqNatural,
+      requestedLabGrownDiamonds: reqLabGrown,
+      requestedGems: reqGems,
+      requestedJewellery: reqJewellery,
+      note: reqNote,
+    });
+    if (!res.ok) {
+      setReqError(res.error || 'Select at least one category.');
+      return;
+    }
+    setReqNote('');
+    setAskAdminOpenInUpload(false);
+  };
 
   const supEffectiveCarat = Math.max(
     0.01,
@@ -217,9 +304,14 @@ export const SupplierPortalScreen: React.FC = () => {
   const expiredDoc = supplierKycDocs.find((d) => d.expiryStatus === 'Expired');
   const expiredCount = supplierKycDocs.filter((d) => d.expiryStatus === 'Expired').length;
 
-  const allowedStock = supplierStock.filter((s) =>
-    supplierUploadAccess === 'diamonds' ? s.category === 'diamonds' : true
-  );
+  const allowedStock = supplierStock.filter((s) => {
+    if (s.category === 'diamonds') {
+      if (s.origin === 'Lab-Grown') return activeSupplierUploadPermission.allowLabGrownDiamonds;
+      return activeSupplierUploadPermission.allowNaturalDiamonds;
+    }
+    if (s.category === 'gems') return activeSupplierUploadPermission.allowGems;
+    return activeSupplierUploadPermission.allowJewellery;
+  });
 
   const visibleStock = allowedStock.filter((s) => {
     if (stockCatFilter !== 'all' && s.category !== stockCatFilter) return false;
@@ -274,7 +366,7 @@ export const SupplierPortalScreen: React.FC = () => {
     if (!file) return;
     let text = '';
     try {
-      text = await file.text();
+      text = await readSpreadsheetAsCsvText(file);
     } catch {
       text = '';
     }
@@ -289,9 +381,13 @@ export const SupplierPortalScreen: React.FC = () => {
           }
         : undefined
     );
-    setUploadStatusMsg(
-      `Published ${res.addedCount} ${res.category || effectiveUploadCategory} lots with full details from ${file.name}`
-    );
+    if (res.error) {
+      setUploadStatusMsg(res.error);
+    } else {
+      setUploadStatusMsg(
+        `Published ${res.addedCount} ${res.category || effectiveUploadCategory} lots with full details from ${file.name}`
+      );
+    }
     e.target.value = '';
   };
 
@@ -315,9 +411,13 @@ export const SupplierPortalScreen: React.FC = () => {
           }
         : undefined
     );
-    setUploadStatusMsg(
-      `Published ${res.addedCount} ${res.category || effectiveUploadCategory} lots with all details`
-    );
+    if (res.error) {
+      setUploadStatusMsg(res.error);
+    } else {
+      setUploadStatusMsg(
+        `Published ${res.addedCount} ${res.category || effectiveUploadCategory} lots with all details`
+      );
+    }
   };
 
   const handleSupSpecChange = (val: string) => {
@@ -326,10 +426,10 @@ export const SupplierPortalScreen: React.FC = () => {
     const ctMatch = val.match(/(\d+(?:\.\d+)?)/);
     if (ctMatch) setSupCarat(ctMatch[1]);
     const shMatch = val.match(
-      /(Round|Oval|Princess|Emerald|Cushion|Pear|Marquise|Radiant|Asscher|Heart|Baguette)/i
+      /(Cir\.\s*Bril\.|Circular|Round|Oval|Princess|Emerald|Cushion|Cus\.\s*Mod\.|Cus\.\s*Bril\.|Pear|Marquise|Radiant|Sq\.\s*Rad\.|Sq\.\s*Emer\.|Asscher|Heart|Baguette|Tap\.\s*Bag\.|Tap\.\s*Bul\.|Trilliant|Briolette|Bullets|Calf|Flanders|Half\s*Moon|Hexagonal|Kite|Lozenge|Octagonal|Pentagonal|Rose|Shield|Square|Star|Trapezoid|Triangular|Epaulette|Eur\.\s*Cut\.|Old\s*Min\.)/i
     );
     if (shMatch) {
-      setSupShape(shMatch[1].charAt(0).toUpperCase() + shMatch[1].slice(1).toLowerCase());
+      setSupShape(shMatch[1].charAt(0).toUpperCase() + shMatch[1].slice(1));
     }
     const specFancyMatch = val.match(
       /(?:(?:Fancy|Faint|Very\s+Light|Light)\s+)?(?:Intense|Vivid|Deep|Dark|Light)?\s*(?:Brownish|Grayish|Greyish|Greenish|Orangy|Pinkish|Purplish|Yellowish|Bluish)?\s*(?:Yellow|Pink|Blue|Green|Brown|Orange|Champagne|Cognac|Chameleon|Red|Gray|Black)/i
@@ -679,6 +779,151 @@ export const SupplierPortalScreen: React.FC = () => {
               </div>
             </section>
 
+            {/* Ask Admin What Items to Upload */}
+            <section
+              aria-label="Supplier data permissions and upload item request"
+              className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-gutter-sm"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="font-title text-title-sm text-light-on-surface">
+                    Ask Admin What Items to Upload
+                  </h2>
+                  <p className="font-body text-[11px] text-light-on-surface-variant">
+                    Supplier uploads require Admin data permission before going live
+                  </p>
+                </div>
+                <span className="shrink-0 px-2 py-0.5 rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-[11px]">
+                  {approvedCategoryLabels.length > 0
+                    ? `${approvedCategoryLabels.length} Approved`
+                    : 'Locked'}
+                </span>
+              </div>
+
+              <div className="rounded bg-light-surface-container-low px-3 py-2 flex flex-col gap-1">
+                <span className="font-label text-[11px] text-light-on-surface-variant">
+                  Admin Approved Upload Categories
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    {
+                      label: 'Natural Diamonds',
+                      ok: activeSupplierUploadPermission.allowNaturalDiamonds,
+                    },
+                    {
+                      label: 'Lab-Grown',
+                      ok: activeSupplierUploadPermission.allowLabGrownDiamonds,
+                    },
+                    { label: 'Gemstones', ok: activeSupplierUploadPermission.allowGems },
+                    { label: 'Jewellery', ok: activeSupplierUploadPermission.allowJewellery },
+                  ].map((item) => (
+                    <span
+                      key={item.label}
+                      className={`px-2 py-0.5 rounded-sm font-label text-[11px] border ${
+                        item.ok
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-light-surface text-light-on-surface-variant border-light-outline-variant'
+                      }`}
+                    >
+                      {item.ok ? '✓ ' : '🔒 '}
+                      {item.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <form onSubmit={handleSubmitUploadRequest} className="flex flex-col gap-2">
+                <span className="font-label text-[11px] text-light-on-surface-variant">
+                  Select items you want to upload and ask Admin:
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { label: 'Natural Diamonds', checked: reqNatural, toggle: () => setReqNatural((p) => !p) },
+                    { label: 'Lab-Grown', checked: reqLabGrown, toggle: () => setReqLabGrown((p) => !p) },
+                    { label: 'Gemstones', checked: reqGems, toggle: () => setReqGems((p) => !p) },
+                    { label: 'Jewellery', checked: reqJewellery, toggle: () => setReqJewellery((p) => !p) },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      aria-pressed={opt.checked}
+                      onClick={opt.toggle}
+                      className={`px-2.5 py-1.5 rounded border font-label text-[11px] flex items-center justify-between gap-1 ${
+                        opt.checked
+                          ? 'border-light-primary bg-light-secondary-container/40 text-light-on-surface'
+                          : 'border-light-outline-variant bg-light-surface text-light-on-surface-variant'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="font-mono text-[10px]">
+                        {opt.checked ? 'YES' : 'NO'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="Note to Admin (e.g. 15 Burmese Rubies & IGI Jewellery ready)"
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-body text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none"
+                />
+                {reqError && (
+                  <p className="font-body text-[11px] text-light-error">{reqError}</p>
+                )}
+                <button
+                  type="submit"
+                  className="w-full py-2 px-3 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
+                >
+                  Ask Admin for Upload Permission
+                </button>
+              </form>
+
+              {supplierOwnRequests.length > 0 && (
+                <div className="flex flex-col gap-1.5 pt-1 border-t border-light-surface-container">
+                  <span className="font-label text-[11px] text-light-on-surface-variant">
+                    Recent Requests to Admin ({supplierOwnRequests.length})
+                  </span>
+                  {supplierOwnRequests.slice(0, 3).map((req) => {
+                    const summary = [
+                      req.requestedNaturalDiamonds ? 'Natural' : null,
+                      req.requestedLabGrownDiamonds ? 'Lab-Grown' : null,
+                      req.requestedGems ? 'Gems' : null,
+                      req.requestedJewellery ? 'Jewellery' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ');
+                    return (
+                      <div
+                        key={req.id}
+                        className="rounded border border-light-surface-container bg-light-surface-container-low px-2.5 py-1.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-label text-[11px] text-light-on-surface truncate">
+                            {summary}
+                          </div>
+                          <div className="font-body text-[10px] text-light-on-surface-variant truncate">
+                            {req.createdAtLabel} · {req.note}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 px-1.5 py-0.5 rounded-sm font-label text-[10px] ${
+                            req.status === 'Approved'
+                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                              : req.status === 'Rejected'
+                                ? 'bg-light-error-container text-light-on-error-container'
+                                : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {req.status}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             {/* KYC Document Expiry & Admin Reminder */}
             <section
               aria-label="Supplier KYC expiry and admin reminder"
@@ -880,12 +1125,74 @@ export const SupplierPortalScreen: React.FC = () => {
               </span>
             </div>
 
-            <div className="rounded bg-light-secondary-container text-light-on-secondary-container px-3 py-1.5 flex items-center justify-between gap-2">
-              <span className="font-label text-label-sm">
-                Admin Access: {supplierUploadAccess === 'diamonds' ? 'Only Diamonds' : 'All Items'}
-              </span>
-              <span className="font-mono text-mono-sm opacity-80">Set by Admin</span>
+            <div className="rounded bg-light-secondary-container text-light-on-secondary-container px-3 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <span className="font-label text-label-sm block truncate">
+                  Admin Approved:{' '}
+                  {approvedCategoryLabels.length > 0
+                    ? approvedCategoryLabels.join(' · ')
+                    : 'No Categories Approved'}
+                </span>
+                <span className="font-body text-[11px] opacity-80 block">
+                  Need another category? Ask Admin for permission
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAskAdminOpenInUpload((p) => !p)}
+                className="shrink-0 px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-[11px]"
+              >
+                {askAdminOpenInUpload ? 'Close' : 'Ask Admin'}
+              </button>
             </div>
+
+            {askAdminOpenInUpload && (
+              <form
+                onSubmit={handleSubmitUploadRequest}
+                className="rounded-md border border-light-primary/40 bg-light-surface p-3 flex flex-col gap-2"
+              >
+                <span className="font-title text-label-md text-light-on-surface">
+                  Ask Admin What Items You Can Upload
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { label: 'Natural Diamonds', checked: reqNatural, toggle: () => setReqNatural((p) => !p) },
+                    { label: 'Lab-Grown', checked: reqLabGrown, toggle: () => setReqLabGrown((p) => !p) },
+                    { label: 'Gemstones', checked: reqGems, toggle: () => setReqGems((p) => !p) },
+                    { label: 'Jewellery', checked: reqJewellery, toggle: () => setReqJewellery((p) => !p) },
+                  ].map((opt) => (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      aria-pressed={opt.checked}
+                      onClick={opt.toggle}
+                      className={`px-2.5 py-1.5 rounded border font-label text-[11px] flex items-center justify-between ${
+                        opt.checked
+                          ? 'border-light-primary bg-light-secondary-container/40 text-light-on-surface'
+                          : 'border-light-outline-variant bg-light-surface text-light-on-surface-variant'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      <span className="font-mono text-[10px]">{opt.checked ? 'YES' : 'NO'}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="Optional note to Admin..."
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-body text-label-sm text-light-on-surface focus:border-light-primary focus:outline-none"
+                />
+                {reqError && <p className="font-body text-[11px] text-light-error">{reqError}</p>}
+                <button
+                  type="submit"
+                  className="py-1.5 px-3 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
+                >
+                  Send Request to Admin
+                </button>
+              </form>
+            )}
 
             <div className="rounded-md border border-light-outline-variant bg-light-surface p-3.5 flex flex-col gap-gutter-sm">
               {/* 4-Method Selector Tabs */}
@@ -917,144 +1224,181 @@ export const SupplierPortalScreen: React.FC = () => {
 
               {uploadMethod === 'csv' && (
                 <div className="flex flex-col gap-gutter-sm">
-                  {supplierUploadAccess === 'all' && (
-                    <div className="grid grid-cols-3 gap-1.5">
-                      {(['Diamonds', 'Gems', 'Jewellery'] as AdminStockCategory[]).map((cat) => {
-                        const active = effectiveUploadCategory === cat;
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => {
-                              setUploadCategory(cat);
-                              setSupLab(cat === 'Diamonds' ? 'GIA' : cat === 'Gems' ? 'SSEF' : 'IGI');
-                            }}
-                            className={`py-1.5 px-2 rounded-full border font-label text-label-sm transition-colors ${
-                              active
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['Diamonds', 'Gems', 'Jewellery'] as AdminStockCategory[]).map((cat) => {
+                      const permitted = isCategoryAllowedForSupplier(cat);
+                      const active = permitted && effectiveUploadCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => {
+                            if (!permitted) {
+                              if (cat === 'Gems') setReqGems(true);
+                              if (cat === 'Jewellery') setReqJewellery(true);
+                              if (cat === 'Diamonds') setReqNatural(true);
+                              setAskAdminOpenInUpload(true);
+                              showToast(`${cat} upload requires Admin approval — ask Admin above`);
+                              return;
+                            }
+                            setUploadCategory(cat);
+                            setSupLab(cat === 'Diamonds' ? 'GIA' : cat === 'Gems' ? 'SSEF' : 'IGI');
+                          }}
+                          className={`py-1.5 px-2 rounded-full border font-label text-label-sm transition-colors ${
+                            !permitted
+                              ? 'border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant opacity-80'
+                              : active
                                 ? 'border-light-primary bg-light-secondary-container text-light-on-secondary-container'
                                 : 'border-light-outline-variant bg-light-surface text-light-on-surface'
-                            }`}
-                          >
-                            {cat}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                          }`}
+                        >
+                          {!permitted ? `🔒 ${cat}` : cat}
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                  {effectiveUploadCategory === 'Diamonds' && (
-                    <div className="rounded border border-light-outline-variant bg-light-surface-container-low p-2.5 flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-label text-[11px] text-light-on-surface-variant">
-                          Origin (if missing)
-                        </span>
-                        <div className="grid grid-cols-3 gap-1 p-0.5 rounded bg-light-surface border border-light-outline-variant">
-                          {(['auto', 'Natural', 'Lab-Grown'] as const).map((orig) => (
-                            <button
-                              key={orig}
-                              type="button"
-                              onClick={() => setCsvDiamondOrigin(orig)}
-                              className={`px-2 py-0.5 rounded font-label text-[10px] transition-colors ${
-                                csvDiamondOrigin === orig
-                                  ? 'bg-light-primary text-light-on-primary'
-                                  : 'text-light-on-surface-variant'
-                              }`}
-                            >
-                              {orig === 'auto' ? 'Auto' : orig}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-label text-[11px] text-light-on-surface-variant">
-                          Calculate By
-                        </span>
-                        <div className="grid grid-cols-3 gap-1 p-0.5 rounded bg-light-surface border border-light-outline-variant">
-                          {(
-                            [
-                              { id: 'auto', label: 'Auto' },
-                              { id: 'rap', label: 'Rap %' },
-                              { id: 'perct', label: '$/ct' },
-                            ] as const
-                          ).map((mode) => (
-                            <button
-                              key={mode.id}
-                              type="button"
-                              onClick={() => setCsvDiamondPriceMode(mode.id)}
-                              className={`px-2 py-0.5 rounded font-label text-[10px] transition-colors ${
-                                csvDiamondPriceMode === mode.id
-                                  ? 'bg-light-primary text-light-on-primary'
-                                  : 'text-light-on-surface-variant'
-                              }`}
-                            >
-                              {mode.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="rounded border border-dashed border-light-outline-variant bg-light-surface-container-low p-4 flex flex-col items-center text-center gap-gutter-sm">
-                    <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container">
-                      <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
-                        cloud_upload
-                      </span>
-                    </span>
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-title text-label-lg text-light-on-surface">
-                        Bulk {effectiveUploadCategory} CSV (All Details)
-                      </span>
-                      <span className="font-body text-label-sm text-light-on-surface-variant">
-                        Upload .csv with full specs, Fancy Yellow, proportions, inclusions, Rap%, Cash%, $/ct &amp; media links
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-gutter-sm w-full pt-1">
+                  {!activeSupplierUploadPermission.allowCsvUpload || !firstPermittedCategory ? (
+                    <div className="rounded border border-amber-200 bg-amber-50 p-3 text-center flex flex-col gap-2">
+                      <p className="font-body text-label-sm text-amber-950">
+                        {!firstPermittedCategory
+                          ? 'No upload item categories are currently approved for your account.'
+                          : 'Bulk CSV upload is currently restricted by Admin.'}
+                      </p>
                       <button
                         type="button"
-                        onClick={() => handleDownloadTemplate(effectiveUploadCategory)}
-                        className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+                        onClick={() => setAskAdminOpenInUpload(true)}
+                        className="mx-auto px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
                       >
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                          download
-                        </span>
-                        <span>Template CSV</span>
+                        Ask Admin for Permission
                       </button>
-                      <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer">
-                        <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                          upload_file
-                        </span>
-                        <span>Upload CSV</span>
-                        <input
-                          type="file"
-                          accept=".csv,.txt"
-                          onChange={handleCsvFileChange}
-                          className="sr-only"
-                        />
-                      </label>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handlePublishSampleBatch}
-                      className="w-full py-1.5 px-3 rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-light-secondary-container/30"
-                    >
-                      Quick Test: Publish Full-Detail {effectiveUploadCategory} Sample Batch
-                    </button>
-                    {uploadStatusMsg && (
-                      <div className="w-full rounded border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-center justify-between gap-2 text-left">
-                        <span className="font-body text-label-sm text-emerald-900">
-                          {uploadStatusMsg}
+                  ) : (
+                    <>
+                      {effectiveUploadCategory === 'Diamonds' && (
+                        <div className="rounded border border-light-outline-variant bg-light-surface-container-low p-2.5 flex flex-col gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-label text-[11px] text-light-on-surface-variant">
+                              Origin (if missing)
+                            </span>
+                            <div className="grid grid-cols-3 gap-1 p-0.5 rounded bg-light-surface border border-light-outline-variant">
+                              {(
+                                [
+                                  { id: 'auto', label: 'Auto', ok: activeSupplierUploadPermission.allowNaturalDiamonds || activeSupplierUploadPermission.allowLabGrownDiamonds },
+                                  { id: 'Natural', label: 'Natural', ok: activeSupplierUploadPermission.allowNaturalDiamonds },
+                                  { id: 'Lab-Grown', label: 'Lab-Grown', ok: activeSupplierUploadPermission.allowLabGrownDiamonds },
+                                ] as const
+                              ).map((orig) => (
+                                <button
+                                  key={orig.id}
+                                  type="button"
+                                  disabled={!orig.ok}
+                                  onClick={() => setCsvDiamondOrigin(orig.id)}
+                                  className={`px-2 py-0.5 rounded font-label text-[10px] transition-colors ${
+                                    !orig.ok
+                                      ? 'opacity-40 cursor-not-allowed text-light-on-surface-variant'
+                                      : csvDiamondOrigin === orig.id
+                                        ? 'bg-light-primary text-light-on-primary'
+                                        : 'text-light-on-surface-variant'
+                                  }`}
+                                >
+                                  {orig.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-label text-[11px] text-light-on-surface-variant">
+                              Calculate By
+                            </span>
+                            <div className="grid grid-cols-3 gap-1 p-0.5 rounded bg-light-surface border border-light-outline-variant">
+                              {(
+                                [
+                                  { id: 'auto', label: 'Auto' },
+                                  { id: 'rap', label: 'Rap %' },
+                                  { id: 'perct', label: '$/ct' },
+                                ] as const
+                              ).map((mode) => (
+                                <button
+                                  key={mode.id}
+                                  type="button"
+                                  onClick={() => setCsvDiamondPriceMode(mode.id)}
+                                  className={`px-2 py-0.5 rounded font-label text-[10px] transition-colors ${
+                                    csvDiamondPriceMode === mode.id
+                                      ? 'bg-light-primary text-light-on-primary'
+                                      : 'text-light-on-surface-variant'
+                                  }`}
+                                >
+                                  {mode.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="rounded border border-dashed border-light-outline-variant bg-light-surface-container-low p-4 flex flex-col items-center text-center gap-gutter-sm">
+                        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-secondary-container text-light-on-secondary-container">
+                          <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                            cloud_upload
+                          </span>
                         </span>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-title text-label-lg text-light-on-surface">
+                            Bulk {effectiveUploadCategory} CSV (All Details)
+                          </span>
+                          <span className="font-body text-label-sm text-light-on-surface-variant">
+                            Upload .csv with full specs, Fancy Yellow, proportions, inclusions, Rap%, Cash%, $/ct &amp; media links
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-gutter-sm w-full pt-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadTemplate(effectiveUploadCategory)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-md hover:bg-light-surface-container"
+                          >
+                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                              download
+                            </span>
+                            <span>Template CSV</span>
+                          </button>
+                          <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container cursor-pointer">
+                            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                              upload_file
+                            </span>
+                            <span>Upload CSV</span>
+                            <input
+                              type="file"
+                              accept=".csv,.xlsx,.xls,.txt"
+                              onChange={handleCsvFileChange}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
                         <button
                           type="button"
-                          onClick={() => setActiveTab('stock')}
-                          className="shrink-0 px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
+                          onClick={handlePublishSampleBatch}
+                          className="w-full py-1.5 px-3 rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-light-secondary-container/30"
                         >
-                          View Stock
+                          Quick Test: Publish Full-Detail {effectiveUploadCategory} Sample Batch
                         </button>
+                        {uploadStatusMsg && (
+                          <div className="w-full rounded border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-center justify-between gap-2 text-left">
+                            <span className="font-body text-label-sm text-emerald-900">
+                              {uploadStatusMsg}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setActiveTab('stock')}
+                              className="shrink-0 px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
+                            >
+                              View Stock
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+                    </>
+                  )}
 
                   {/* Full-Detail CSV Column Template Preview */}
                   <div className="rounded border border-light-outline-variant bg-light-surface-container-low p-3 flex flex-col gap-2">
@@ -1083,6 +1427,11 @@ export const SupplierPortalScreen: React.FC = () => {
               )}
 
               {uploadMethod === 'ftp' && (
+                !activeSupplierUploadPermission.allowApiFtpSync ? (
+                  <p className="font-body text-label-sm text-light-on-surface-variant py-2">
+                    FTP feed sync requires Admin permission in Supplier Data Permissions.
+                  </p>
+                ) : (
                 <div className="flex flex-col gap-gutter-sm">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1128,9 +1477,15 @@ export const SupplierPortalScreen: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )
               )}
 
               {uploadMethod === 'sftp' && (
+                !activeSupplierUploadPermission.allowApiFtpSync ? (
+                  <p className="font-body text-label-sm text-light-on-surface-variant py-2">
+                    SFTP encrypted sync requires Admin permission in Supplier Data Permissions.
+                  </p>
+                ) : (
                 <div className="flex flex-col gap-gutter-sm">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1176,9 +1531,15 @@ export const SupplierPortalScreen: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )
               )}
 
               {uploadMethod === 'api' && (
+                !activeSupplierUploadPermission.allowApiFtpSync ? (
+                  <p className="font-body text-label-sm text-light-on-surface-variant py-2">
+                    REST API inventory sync requires Admin permission in Supplier Data Permissions.
+                  </p>
+                ) : (
                 <div className="flex flex-col gap-gutter-sm">
                   <div className="flex items-center justify-between gap-gutter-sm">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -1224,6 +1585,7 @@ export const SupplierPortalScreen: React.FC = () => {
                     </button>
                   </div>
                 </div>
+                )
               )}
             </div>
 
@@ -1294,7 +1656,13 @@ export const SupplierPortalScreen: React.FC = () => {
                 </span>
               </button>
 
-              {singleOpen && (
+              {singleOpen && !activeSupplierUploadPermission.allowSingleLot && (
+                <p className="font-body text-label-sm text-light-on-surface-variant pt-2 border-t border-light-surface-container">
+                  Single lot entry is disabled by Admin. Ask Admin in Supplier Portal to enable it.
+                </p>
+              )}
+
+              {singleOpen && activeSupplierUploadPermission.allowSingleLot && (
                 <form onSubmit={handleAddSupplierSingleLot} className="grid grid-cols-2 gap-2 pt-2 border-t border-light-surface-container">
                   <label className="flex flex-col gap-1">
                     <span className="font-label text-[11px] text-light-on-surface-variant">Stock ID</span>
@@ -1348,8 +1716,12 @@ export const SupplierPortalScreen: React.FC = () => {
                           }}
                           className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
                         >
-                          <option value="Natural">Natural</option>
-                          <option value="Lab-Grown">Lab-Grown</option>
+                          {activeSupplierUploadPermission.allowNaturalDiamonds && (
+                            <option value="Natural">Natural</option>
+                          )}
+                          {activeSupplierUploadPermission.allowLabGrownDiamonds && (
+                            <option value="Lab-Grown">Lab-Grown</option>
+                          )}
                         </select>
                       </label>
                       <label className="flex flex-col gap-1">
@@ -1451,36 +1823,44 @@ export const SupplierPortalScreen: React.FC = () => {
                     </>
                   )}
 
-                  <label className="col-span-2 flex flex-col gap-1">
-                    <span className="font-label text-[11px] text-light-on-surface-variant">Image Link (URL)</span>
-                    <input
-                      type="url"
-                      placeholder="https://cdn.ddeal.com/media/SUP-99105.jpg"
-                      value={supImageLink}
-                      onChange={(e) => setSupImageLink(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-[11px] text-light-on-surface-variant">Video 360° URL</span>
-                    <input
-                      type="url"
-                      placeholder="https://cdn.ddeal.com/360/lot.mp4"
-                      value={supVideoLink}
-                      onChange={(e) => setSupVideoLink(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-1">
-                    <span className="font-label text-[11px] text-light-on-surface-variant">Cert PDF URL</span>
-                    <input
-                      type="url"
-                      placeholder="https://gia.edu/report-check..."
-                      value={supCertLink}
-                      onChange={(e) => setSupCertLink(e.target.value)}
-                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
-                    />
-                  </label>
+                  {activeSupplierUploadPermission.allowMediaAndCerts ? (
+                    <>
+                      <label className="col-span-2 flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Image Link (URL)</span>
+                        <input
+                          type="url"
+                          placeholder="https://cdn.ddeal.com/media/SUP-99105.jpg"
+                          value={supImageLink}
+                          onChange={(e) => setSupImageLink(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Video 360° URL</span>
+                        <input
+                          type="url"
+                          placeholder="https://cdn.ddeal.com/360/lot.mp4"
+                          value={supVideoLink}
+                          onChange={(e) => setSupVideoLink(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
+                        />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Cert PDF URL</span>
+                        <input
+                          type="url"
+                          placeholder="https://gia.edu/report-check..."
+                          value={supCertLink}
+                          onChange={(e) => setSupCertLink(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <p className="col-span-2 font-body text-[11px] text-light-on-surface-variant">
+                      Cert &amp; media URL uploads are disabled by Admin.
+                    </p>
+                  )}
 
                   {effectiveUploadCategory === 'Diamonds' && (
                     <>
@@ -1683,51 +2063,61 @@ export const SupplierPortalScreen: React.FC = () => {
             </div>
 
             <div className="rounded bg-light-secondary-container text-light-on-secondary-container px-3 py-1.5 flex items-center justify-between gap-2">
-              <span className="font-label text-label-sm">
-                Admin Access: {supplierUploadAccess === 'diamonds' ? 'Only Diamonds' : 'All Items'}
+              <span className="font-label text-label-sm truncate">
+                Approved:{' '}
+                {approvedCategoryLabels.length > 0
+                  ? approvedCategoryLabels.join(' · ')
+                  : 'None'}
               </span>
-              <span className="font-mono text-mono-sm opacity-80">SUP-MUM-02 Only</span>
+              <span className="font-mono text-mono-sm opacity-80 shrink-0">
+                {activeSupplierUploadPermission.supplierCode}
+              </span>
             </div>
 
             {/* Category Tabs */}
-            <div
-              role="tablist"
-              aria-label="Stock categories"
-              className={`grid gap-1 rounded-md bg-light-surface-container-low p-1 border border-light-outline-variant ${
-                supplierUploadAccess === 'diamonds' ? 'grid-cols-2' : 'grid-cols-4'
-              }`}
-            >
-              {(supplierUploadAccess === 'diamonds'
-                ? ([
-                    { id: 'all', label: `All (${allowedStock.length})` },
-                    { id: 'diamonds', label: 'Diamonds' },
-                  ] as const)
-                : ([
-                    { id: 'all', label: `All (${allowedStock.length})` },
-                    { id: 'diamonds', label: 'Diamonds' },
-                    { id: 'gems', label: 'Gems' },
-                    { id: 'jewellery', label: 'Jewellery' },
-                  ] as const)
-              ).map((tab) => {
-                const active = stockCatFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setStockCatFilter(tab.id)}
-                    className={`py-1.5 rounded font-label text-label-sm text-center transition-colors ${
-                      active
-                        ? 'bg-light-primary text-light-on-primary'
-                        : 'text-light-on-surface-variant hover:text-light-on-surface'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                );
-              })}
-            </div>
+            {(() => {
+              const tabs: Array<{ id: StockCatFilter; label: string }> = [
+                { id: 'all', label: `All (${allowedStock.length})` },
+                ...(canUploadDiamonds ? [{ id: 'diamonds' as const, label: 'Diamonds' }] : []),
+                ...(canUploadGems ? [{ id: 'gems' as const, label: 'Gems' }] : []),
+                ...(canUploadJewellery ? [{ id: 'jewellery' as const, label: 'Jewellery' }] : []),
+              ];
+              return (
+                <div
+                  role="tablist"
+                  aria-label="Stock categories"
+                  className={`grid gap-1 rounded-md bg-light-surface-container-low p-1 border border-light-outline-variant ${
+                    tabs.length === 1
+                      ? 'grid-cols-1'
+                      : tabs.length === 2
+                        ? 'grid-cols-2'
+                        : tabs.length === 3
+                          ? 'grid-cols-3'
+                          : 'grid-cols-4'
+                  }`}
+                >
+                  {tabs.map((tab) => {
+                    const active = stockCatFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setStockCatFilter(tab.id)}
+                        className={`py-1.5 rounded font-label text-label-sm text-center transition-colors ${
+                          active
+                            ? 'bg-light-primary text-light-on-primary'
+                            : 'text-light-on-surface-variant hover:text-light-on-surface'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {/* Search & Status Filter */}
             <div className="flex items-center gap-2 rounded border border-light-outline-variant bg-light-surface px-3 py-2">
@@ -1764,9 +2154,64 @@ export const SupplierPortalScreen: React.FC = () => {
               })}
             </div>
 
+            {/* Bulk Select & Remove Bar */}
+            {visibleStock.length > 0 && (
+              <div className="flex items-center justify-between gap-2 rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const visibleIds = visibleStock.map((s) => s.id);
+                    const allSelected = visibleIds.every((id) => selectedRemoveIds.includes(id));
+                    setSelectedRemoveIds(allSelected ? [] : visibleIds);
+                  }}
+                  className="font-label text-label-sm text-light-primary hover:underline"
+                >
+                  {visibleStock.every((s) => selectedRemoveIds.includes(s.id))
+                    ? 'Clear Selection'
+                    : `Select All (${visibleStock.length})`}
+                </button>
+                {selectedRemoveIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const targets = supplierStock
+                        .filter((s) => selectedRemoveIds.includes(s.id))
+                        .map((s) => ({
+                          category: s.category,
+                          id: s.id,
+                          stockId: s.stockId,
+                        }));
+                      removeStockItems(targets);
+                      setSelectedRemoveIds([]);
+                      setConfirmRemoveId(null);
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-light-error text-white font-label text-label-sm"
+                  >
+                    <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                      delete_outline
+                    </span>
+                    <span>Remove Selected ({selectedRemoveIds.length})</span>
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Stock Cards */}
             <div className="flex flex-col gap-gutter-sm">
-              {visibleStock.map((item) => {
+              {visibleStock.length === 0 ? (
+                <div className="rounded-md border border-light-outline-variant bg-light-surface p-6 text-center flex flex-col items-center gap-1.5">
+                  <span className="material-symbols-outlined text-title-lg text-light-outline" aria-hidden="true">
+                    inventory_2
+                  </span>
+                  <p className="font-title text-label-md text-light-on-surface">
+                    No supplier stock items found
+                  </p>
+                  <p className="font-body text-label-sm text-light-on-surface-variant">
+                    Upload new stock in the Upload tab or adjust your filters.
+                  </p>
+                </div>
+              ) : (
+                visibleStock.map((item) => {
                 const isExpanded = expandedStockId === item.id;
                 const isEditing = editingStockId === item.id;
                 const fancyInfo =
@@ -1790,6 +2235,19 @@ export const SupplierPortalScreen: React.FC = () => {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${item.stockId} for removal`}
+                          checked={selectedRemoveIds.includes(item.id)}
+                          onChange={(e) => {
+                            setSelectedRemoveIds((prev) =>
+                              e.target.checked
+                                ? [...prev, item.id]
+                                : prev.filter((id) => id !== item.id)
+                            );
+                          }}
+                          className="accent-light-primary w-4 h-4 rounded"
+                        />
                         <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                           {item.stockId}
                         </span>
@@ -2113,7 +2571,7 @@ export const SupplierPortalScreen: React.FC = () => {
                             </div>
                           )}
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
                           {item.status === 'On Memo' && (
                             <button
                               type="button"
@@ -2126,19 +2584,60 @@ export const SupplierPortalScreen: React.FC = () => {
                               View Memo
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => openPriceEditor(item)}
-                            className="px-3 py-1.5 rounded border border-light-primary bg-light-surface font-label text-label-md text-light-primary hover:bg-light-secondary-container/30"
-                          >
-                            Change Price
-                          </button>
+                          {activeSupplierUploadPermission.allowPriceEdit ? (
+                            <button
+                              type="button"
+                              onClick={() => openPriceEditor(item)}
+                              className="px-2.5 py-1.5 rounded border border-light-primary bg-light-surface font-label text-label-sm text-light-primary hover:bg-light-secondary-container/30"
+                            >
+                              Change Price
+                            </button>
+                          ) : (
+                            <span className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-[11px] text-light-on-surface-variant">
+                              Price Edit Locked
+                            </span>
+                          )}
+                          {confirmRemoveId === item.id ? (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  removeSupplierStockItem(item.id);
+                                  setConfirmRemoveId(null);
+                                  setSelectedRemoveIds((prev) => prev.filter((id) => id !== item.id));
+                                }}
+                                className="px-2.5 py-1.5 rounded bg-light-error text-white font-label text-label-sm"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveId(null)}
+                                className="px-2 py-1.5 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={`Remove stock ${item.stockId}`}
+                              onClick={() => setConfirmRemoveId(item.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-light-error/40 bg-light-surface font-label text-label-sm text-light-error hover:bg-light-error-container/20"
+                            >
+                              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                                delete_outline
+                              </span>
+                              <span>Remove</span>
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
                   </article>
                 );
-              })}
+              })
+              )}
             </div>
           </section>
         )}

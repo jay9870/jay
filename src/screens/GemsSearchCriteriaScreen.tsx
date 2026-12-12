@@ -1,46 +1,48 @@
 import React, { useMemo, useState } from 'react';
 import { AppHeader } from '../components/AppHeader';
+import { AssetImage } from '../components/AssetImage';
 import { BottomNav } from '../components/BottomNav';
 import { HorizontalSlider } from '../components/HorizontalSlider';
 import { useApp } from '../context/AppContext';
+import { ASSETS } from '../data/inventory';
 import { DIAMOND_SHAPES } from '../data/shapes';
 import { filterGemstones } from '../utils/gemFilter';
 
 interface GemVarietyOption {
   name: string;
-  icon: string;
-  tone: string;
+  image: string;
+  imgFilterClass?: string;
   isExtra?: boolean;
 }
 
 const VARIETIES: GemVarietyOption[] = [
-  { name: 'Emerald', icon: 'hexagon', tone: 'text-emerald-700' },
-  { name: 'Ruby', icon: 'diamond', tone: 'text-rose-700' },
-  { name: 'Sapphire', icon: 'pentagon', tone: 'text-blue-700' },
-  { name: 'Paraiba', icon: 'water_drop', tone: 'text-cyan-700' },
-  { name: 'Tanzanite', icon: 'change_history', tone: 'text-indigo-700' },
-  { name: 'Spinel', icon: 'star', tone: 'text-pink-700' },
-  { name: 'Alexandrite', icon: 'flare', tone: 'text-purple-700', isExtra: true },
-  { name: 'Aquamarine', icon: 'water_drop', tone: 'text-sky-600', isExtra: true },
-  { name: 'Tourmaline', icon: 'hexagon', tone: 'text-pink-600', isExtra: true },
-  { name: 'Morganite', icon: 'favorite', tone: 'text-rose-400', isExtra: true },
-  { name: 'Garnet', icon: 'diamond', tone: 'text-red-800', isExtra: true },
-  { name: 'Tsavorite', icon: 'hexagon', tone: 'text-green-700', isExtra: true },
-  { name: 'Amethyst', icon: 'pentagon', tone: 'text-purple-600', isExtra: true },
-  { name: 'Citrine', icon: 'wb_sunny', tone: 'text-amber-600', isExtra: true },
-  { name: 'Peridot', icon: 'eco', tone: 'text-lime-700', isExtra: true },
-  { name: 'Topaz', icon: 'diamond', tone: 'text-sky-700', isExtra: true },
-  { name: 'Opal', icon: 'blur_on', tone: 'text-teal-600', isExtra: true },
-  { name: 'Zircon', icon: 'star', tone: 'text-cyan-600', isExtra: true },
-  { name: 'Kunzite', icon: 'favorite', tone: 'text-fuchsia-600', isExtra: true },
-  { name: 'Chrysoberyl', icon: 'bolt', tone: 'text-yellow-700', isExtra: true },
-  { name: 'Jadeite', icon: 'circle', tone: 'text-emerald-600', isExtra: true },
-  { name: 'Pearl', icon: 'radio_button_checked', tone: 'text-stone-500', isExtra: true },
-  { name: 'Turquoise', icon: 'circle', tone: 'text-teal-500', isExtra: true },
-  { name: 'Moonstone', icon: 'dark_mode', tone: 'text-slate-500', isExtra: true },
-  { name: 'Lapis Lazuli', icon: 'pentagon', tone: 'text-blue-900', isExtra: true },
-  { name: 'Onyx', icon: 'circle', tone: 'text-neutral-800', isExtra: true },
-  { name: 'Iolite', icon: 'change_history', tone: 'text-violet-700', isExtra: true },
+  { name: 'Emerald', image: ASSETS.emeraldGem },
+  { name: 'Ruby', image: ASSETS.rubyGem },
+  { name: 'Sapphire', image: ASSETS.sapphireGem },
+  { name: 'Paraiba', image: ASSETS.paraibaGem },
+  { name: 'Tanzanite', image: ASSETS.tanzaniteGem },
+  { name: 'Spinel', image: ASSETS.spinelGem },
+  { name: 'Alexandrite', image: ASSETS.alexandriteGem, isExtra: true },
+  { name: 'Aquamarine', image: ASSETS.aquamarineGem, isExtra: true },
+  { name: 'Tourmaline', image: ASSETS.tourmalineGem, isExtra: true },
+  { name: 'Morganite', image: ASSETS.spinelGem, imgFilterClass: 'brightness-110 saturate-75 hue-rotate-15', isExtra: true },
+  { name: 'Garnet', image: ASSETS.rubyGem, imgFilterClass: 'brightness-90 contrast-110 saturate-125', isExtra: true },
+  { name: 'Tsavorite', image: ASSETS.emeraldGem, imgFilterClass: 'saturate-125 hue-rotate-15 brightness-105', isExtra: true },
+  { name: 'Amethyst', image: ASSETS.tanzaniteGem, imgFilterClass: 'hue-rotate-30 saturate-125', isExtra: true },
+  { name: 'Citrine', image: ASSETS.citrineGem, isExtra: true },
+  { name: 'Peridot', image: ASSETS.emeraldGem, imgFilterClass: 'hue-rotate-[-35deg] saturate-125 brightness-110', isExtra: true },
+  { name: 'Topaz', image: ASSETS.aquamarineGem, imgFilterClass: 'saturate-150 brightness-105', isExtra: true },
+  { name: 'Opal', image: ASSETS.paraibaGem, imgFilterClass: 'brightness-115 saturate-75 contrast-95', isExtra: true },
+  { name: 'Zircon', image: ASSETS.aquamarineGem, imgFilterClass: 'hue-rotate-15 saturate-125 brightness-105', isExtra: true },
+  { name: 'Kunzite', image: ASSETS.tourmalineGem, imgFilterClass: 'brightness-115 saturate-75 hue-rotate-[-15deg]', isExtra: true },
+  { name: 'Chrysoberyl', image: ASSETS.citrineGem, imgFilterClass: 'hue-rotate-15 saturate-110 brightness-105', isExtra: true },
+  { name: 'Jadeite', image: ASSETS.emeraldGem, imgFilterClass: 'saturate-110 contrast-95 brightness-95', isExtra: true },
+  { name: 'Pearl', image: ASSETS.spinelGem, imgFilterClass: 'grayscale brightness-125 contrast-90', isExtra: true },
+  { name: 'Turquoise', image: ASSETS.paraibaGem, imgFilterClass: 'hue-rotate-[-10deg] saturate-110 contrast-105', isExtra: true },
+  { name: 'Moonstone', image: ASSETS.aquamarineGem, imgFilterClass: 'grayscale-[55%] brightness-125 contrast-90', isExtra: true },
+  { name: 'Lapis Lazuli', image: ASSETS.sapphireGem, imgFilterClass: 'saturate-150 brightness-90 contrast-110', isExtra: true },
+  { name: 'Onyx', image: ASSETS.sapphireGem, imgFilterClass: 'grayscale brightness-50 contrast-150', isExtra: true },
+  { name: 'Iolite', image: ASSETS.tanzaniteGem, imgFilterClass: 'hue-rotate-[-15deg] saturate-110 brightness-95', isExtra: true },
 ];
 
 const findShapeSvg = (targetName: string): string =>
@@ -186,19 +188,27 @@ export const GemsSearchCriteriaScreen: React.FC = () => {
                       varieties: toggleList(p.varieties, v.name),
                     }))
                   }
-                  className={`h-full min-h-12 flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded border transition-colors ${
+                  className={`relative h-full min-h-20 flex flex-col items-center justify-center gap-1 py-1.5 px-1.5 rounded border transition-colors ${
                     active
-                      ? 'border-light-primary bg-light-surface-variant text-light-on-surface'
+                      ? 'border-light-primary ring-1 ring-light-primary bg-light-surface-variant text-light-on-surface'
                       : 'border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container'
                   }`}
                 >
-                  <span
-                    className={`material-symbols-outlined text-title-md rounded-full p-1 transition-colors ${
-                      active ? 'bg-light-primary text-light-on-primary' : v.tone
-                    }`}
-                  >
-                    {v.icon}
-                  </span>
+                  {active && (
+                    <span
+                      className="absolute top-1 right-1 w-4 h-4 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center z-10"
+                      aria-hidden="true"
+                    >
+                      <span className="material-symbols-outlined text-[11px] leading-none">check</span>
+                    </span>
+                  )}
+                  <div className="w-12 h-10 rounded overflow-hidden bg-white border border-light-surface-container flex items-center justify-center shrink-0">
+                    <AssetImage
+                      src={v.image}
+                      alt={v.name}
+                      className={`w-full h-full object-cover ${v.imgFilterClass ?? ''}`}
+                    />
+                  </div>
                   <span className="font-label text-label-sm text-center leading-tight">{v.name}</span>
                 </button>
               );

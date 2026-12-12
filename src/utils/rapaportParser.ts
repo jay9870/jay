@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { buildDec2026RapaportEntries } from '../data/rapaportDefaults';
 import {
   DiamondItem,
   RapaportGridEntry,
@@ -40,39 +41,43 @@ export interface RapBracketAnchor {
   testCarat: number;
 }
 
-// Official Rapaport baseline D-VVS1 PDF values (in hundreds of USD/ct; add 00 for USD/ct)
+// Official Rapaport Dec 4, 2026 (Vol. 49 No. 47) D-VVS1 (and D-F IF-VVS <0.30) PDF values (in hundreds of USD/ct; add 00 for USD/ct)
 export const ROUND_BRACKET_ANCHORS: RapBracketAnchor[] = [
-  { min: 0.01, max: 0.29, label: '0.01–0.29', basePdf: 22, sampleDisc: -32, testCarat: 0.25 },
-  { min: 0.30, max: 0.39, label: '0.30–0.39', basePdf: 31, sampleDisc: -32, testCarat: 0.35 },
-  { min: 0.40, max: 0.49, label: '0.40–0.49', basePdf: 40, sampleDisc: -31, testCarat: 0.44 },
-  { min: 0.50, max: 0.69, label: '0.50–0.69', basePdf: 49, sampleDisc: -30, testCarat: 0.54 },
-  { min: 0.70, max: 0.89, label: '0.70–0.89', basePdf: 70, sampleDisc: -30, testCarat: 0.78 },
-  { min: 0.90, max: 0.99, label: '0.90–0.99', basePdf: 89, sampleDisc: -29, testCarat: 0.92 },
-  { min: 1.00, max: 1.49, label: '1.00–1.49', basePdf: 108, sampleDisc: -34, testCarat: 1.35 },
-  { min: 1.50, max: 1.99, label: '1.50–1.99', basePdf: 175, sampleDisc: -28, testCarat: 1.52 },
-  { min: 2.00, max: 2.99, label: '2.00–2.99', basePdf: 215, sampleDisc: -30, testCarat: 2.05 },
-  { min: 3.00, max: 3.99, label: '3.00–3.99', basePdf: 274, sampleDisc: -28, testCarat: 3.15 },
-  { min: 4.00, max: 4.99, label: '4.00–4.99', basePdf: 344, sampleDisc: -26, testCarat: 4.10 },
-  { min: 5.00, max: 5.99, label: '5.00–5.99', basePdf: 420, sampleDisc: -24, testCarat: 5.20 },
-  { min: 6.00, max: 9.99, label: '6.00–9.99', basePdf: 485, sampleDisc: -24, testCarat: 6.50 },
-  { min: 10.0, max: 99.99, label: '10.00–10.99', basePdf: 780, sampleDisc: -22, testCarat: 10.25 },
+  { min: 0.01, max: 0.03, label: '0.01–0.03', basePdf: 7.6, sampleDisc: -20, testCarat: 0.02 },
+  { min: 0.04, max: 0.07, label: '0.04–0.07', basePdf: 8.6, sampleDisc: -22, testCarat: 0.05 },
+  { min: 0.08, max: 0.14, label: '0.08–0.14', basePdf: 10.1, sampleDisc: -24, testCarat: 0.1 },
+  { min: 0.15, max: 0.17, label: '0.15–0.17', basePdf: 11.3, sampleDisc: -25, testCarat: 0.16 },
+  { min: 0.18, max: 0.22, label: '0.18–0.22', basePdf: 12.3, sampleDisc: -26, testCarat: 0.2 },
+  { min: 0.23, max: 0.29, label: '0.23–0.29', basePdf: 15.0, sampleDisc: -28, testCarat: 0.25 },
+  { min: 0.3, max: 0.39, label: '0.30–0.39', basePdf: 23, sampleDisc: -32, testCarat: 0.35 },
+  { min: 0.4, max: 0.49, label: '0.40–0.49', basePdf: 25, sampleDisc: -31, testCarat: 0.44 },
+  { min: 0.5, max: 0.69, label: '0.50–0.69', basePdf: 37, sampleDisc: -30, testCarat: 0.54 },
+  { min: 0.7, max: 0.89, label: '0.70–0.89', basePdf: 51, sampleDisc: -30, testCarat: 0.78 },
+  { min: 0.9, max: 0.99, label: '0.90–0.99', basePdf: 82, sampleDisc: -29, testCarat: 0.92 },
+  { min: 1.0, max: 1.49, label: '1.00–1.49', basePdf: 118, sampleDisc: -34, testCarat: 1.35 },
+  { min: 1.5, max: 1.99, label: '1.50–1.99', basePdf: 178, sampleDisc: -28, testCarat: 1.52 },
+  { min: 2.0, max: 2.99, label: '2.00–2.99', basePdf: 275, sampleDisc: -30, testCarat: 2.05 },
+  { min: 3.0, max: 3.99, label: '3.00–3.99', basePdf: 460, sampleDisc: -28, testCarat: 3.15 },
+  { min: 4.0, max: 4.99, label: '4.00–4.99', basePdf: 645, sampleDisc: -26, testCarat: 4.1 },
+  { min: 5.0, max: 5.99, label: '5.00–5.99', basePdf: 855, sampleDisc: -24, testCarat: 5.2 },
+  { min: 10.0, max: 10.99, label: '10.00–10.99', basePdf: 1300, sampleDisc: -22, testCarat: 10.25 },
 ];
 
 export const PEAR_BRACKET_ANCHORS: RapBracketAnchor[] = [
-  { min: 0.01, max: 0.29, label: '0.01–0.29', basePdf: 18, sampleDisc: -34, testCarat: 0.25 },
-  { min: 0.30, max: 0.39, label: '0.30–0.39', basePdf: 25, sampleDisc: -34, testCarat: 0.34 },
-  { min: 0.40, max: 0.49, label: '0.40–0.49', basePdf: 33, sampleDisc: -33, testCarat: 0.42 },
-  { min: 0.50, max: 0.69, label: '0.50–0.69', basePdf: 42, sampleDisc: -32, testCarat: 0.58 },
-  { min: 0.70, max: 0.89, label: '0.70–0.89', basePdf: 60, sampleDisc: -31, testCarat: 0.76 },
-  { min: 0.90, max: 0.99, label: '0.90–0.99', basePdf: 76, sampleDisc: -30, testCarat: 0.94 },
-  { min: 1.00, max: 1.49, label: '1.00–1.49', basePdf: 108, sampleDisc: -34, testCarat: 1.35 },
-  { min: 1.50, max: 1.99, label: '1.50–1.99', basePdf: 145, sampleDisc: -25, testCarat: 1.80 },
-  { min: 2.00, max: 2.99, label: '2.00–2.99', basePdf: 175, sampleDisc: -31, testCarat: 2.04 },
-  { min: 3.00, max: 3.99, label: '3.00–3.99', basePdf: 228, sampleDisc: -29, testCarat: 3.12 },
-  { min: 4.00, max: 4.99, label: '4.00–4.99', basePdf: 286, sampleDisc: -27, testCarat: 4.18 },
-  { min: 5.00, max: 5.99, label: '5.00–5.99', basePdf: 350, sampleDisc: -25, testCarat: 5.15 },
-  { min: 6.00, max: 9.99, label: '6.00–9.99', basePdf: 410, sampleDisc: -25, testCarat: 6.40 },
-  { min: 10.0, max: 99.99, label: '10.00–10.99', basePdf: 640, sampleDisc: -23, testCarat: 10.18 },
+  { min: 0.18, max: 0.22, label: '0.18–0.22', basePdf: 12.7, sampleDisc: -28, testCarat: 0.2 },
+  { min: 0.23, max: 0.29, label: '0.23–0.29', basePdf: 15.0, sampleDisc: -30, testCarat: 0.25 },
+  { min: 0.3, max: 0.39, label: '0.30–0.39', basePdf: 21, sampleDisc: -34, testCarat: 0.34 },
+  { min: 0.4, max: 0.49, label: '0.40–0.49', basePdf: 24, sampleDisc: -33, testCarat: 0.42 },
+  { min: 0.5, max: 0.69, label: '0.50–0.69', basePdf: 28, sampleDisc: -32, testCarat: 0.58 },
+  { min: 0.7, max: 0.89, label: '0.70–0.89', basePdf: 40, sampleDisc: -31, testCarat: 0.76 },
+  { min: 0.9, max: 0.99, label: '0.90–0.99', basePdf: 58, sampleDisc: -30, testCarat: 0.94 },
+  { min: 1.0, max: 1.49, label: '1.00–1.49', basePdf: 82, sampleDisc: -34, testCarat: 1.35 },
+  { min: 1.5, max: 1.99, label: '1.50–1.99', basePdf: 132, sampleDisc: -25, testCarat: 1.8 },
+  { min: 2.0, max: 2.99, label: '2.00–2.99', basePdf: 200, sampleDisc: -31, testCarat: 2.04 },
+  { min: 3.0, max: 3.99, label: '3.00–3.99', basePdf: 355, sampleDisc: -29, testCarat: 3.12 },
+  { min: 4.0, max: 4.99, label: '4.00–4.99', basePdf: 460, sampleDisc: -27, testCarat: 4.18 },
+  { min: 5.0, max: 5.99, label: '5.00–5.99', basePdf: 635, sampleDisc: -25, testCarat: 5.15 },
+  { min: 10.0, max: 10.99, label: '10.00–10.99', basePdf: 1075, sampleDisc: -23, testCarat: 10.18 },
 ];
 
 const CLARITY_ORDER = RAP_CLARITY_ORDER;
@@ -112,8 +117,10 @@ export function isRoundShape(shape: string): boolean {
     s === 'circular' ||
     s === 'cir. bril.' ||
     s === 'rb' ||
+    s === 'rd' ||
     s === 'brilliant' ||
-    s === 'round brilliant'
+    s === 'round brilliant' ||
+    s === 'round cut'
   );
 }
 
@@ -133,10 +140,99 @@ export function normalizeRapColor(color: string): string {
 
 export function findRapBracket(carat: number, sheetType: RapaportSheetType): RapBracketAnchor {
   const table = sheetType === 'round' ? ROUND_BRACKET_ANCHORS : PEAR_BRACKET_ANCHORS;
-  return (
-    table.find((b) => carat >= b.min - 1e-6 && carat <= b.max + 1e-6) ||
-    (carat < table[0].min ? table[0] : table[table.length - 1])
+  const exact = table.find((b) => carat >= b.min - 1e-6 && carat <= b.max + 1e-6);
+  if (exact) return exact;
+  if (carat < table[0].min) return table[0];
+  const lower = [...table].filter((b) => carat >= b.min - 1e-6).sort((a, b) => b.min - a.min);
+  return lower[0] || table[table.length - 1];
+}
+
+let cachedRoundBaseline: RapaportGridEntry[] | null = null;
+let cachedPearBaseline: RapaportGridEntry[] | null = null;
+
+export function buildBaselineRapaportEntries(sheetType: RapaportSheetType): RapaportGridEntry[] {
+  if (sheetType === 'round') {
+    if (!cachedRoundBaseline) {
+      cachedRoundBaseline = buildDec2026RapaportEntries('round', 'baseline');
+    }
+    return cachedRoundBaseline;
+  }
+  if (!cachedPearBaseline) {
+    cachedPearBaseline = buildDec2026RapaportEntries('pear', 'baseline');
+  }
+  return cachedPearBaseline;
+}
+
+function lookupFromEntriesOnly(
+  carat: number,
+  normColor: string,
+  normClarity: string,
+  entries: RapaportGridEntry[]
+): number | null {
+  if (!entries || entries.length === 0) return null;
+
+  const exactMatches = entries.filter(
+    (e) =>
+      carat >= e.minCarat - 1e-6 &&
+      carat <= e.maxCarat + 1e-6 &&
+      e.color.toUpperCase() === normColor &&
+      e.clarity.toUpperCase() === normClarity &&
+      e.priceUsdPerCarat > 0
   );
+
+  if (exactMatches.length > 0) {
+    exactMatches.sort((a, b) => {
+      const aPdf = a.source === 'pdf' ? 0 : 1;
+      const bPdf = b.source === 'pdf' ? 0 : 1;
+      if (aPdf !== bPdf) return aPdf - bPdf;
+      return a.maxCarat - a.minCarat - (b.maxCarat - b.minCarat);
+    });
+    return exactMatches[0].priceUsdPerCarat;
+  }
+
+  // If a 10-clarity PDF omitted SI3, interpolate between SI2 and I1 inside that exact PDF bracket
+  if (normClarity === 'SI3') {
+    const pdfInBracket = entries.filter(
+      (e) =>
+        e.source === 'pdf' &&
+        carat >= e.minCarat - 1e-6 &&
+        carat <= e.maxCarat + 1e-6 &&
+        e.color.toUpperCase() === normColor &&
+        e.priceUsdPerCarat > 0
+    );
+    const si2 = pdfInBracket.find((e) => e.clarity.toUpperCase() === 'SI2');
+    const i1 = pdfInBracket.find((e) => e.clarity.toUpperCase() === 'I1');
+    if (si2 && i1) {
+      return Math.round((si2.priceUsdPerCarat + i1.priceUsdPerCarat) / 2);
+    }
+  }
+
+  // Handle carats in gaps (e.g. 6.00-9.99 ct using 5.00-5.99 ct), >= 11.00 ct using 10.00-10.99 ct,
+  // or < 0.18 ct on Pear using 0.18-0.22 ct
+  const matchingGradeEntries = entries.filter(
+    (e) =>
+      e.color.toUpperCase() === normColor &&
+      e.clarity.toUpperCase() === normClarity &&
+      e.priceUsdPerCarat > 0
+  );
+  if (matchingGradeEntries.length > 0) {
+    const sortedBySourceAndMin = [...matchingGradeEntries].sort((a, b) => {
+      const aPdf = a.source === 'pdf' ? 0 : 1;
+      const bPdf = b.source === 'pdf' ? 0 : 1;
+      if (aPdf !== bPdf) return aPdf - bPdf;
+      return b.maxCarat - a.maxCarat;
+    });
+    const belowOrEqual = sortedBySourceAndMin.filter((e) => carat >= e.minCarat - 1e-6);
+    if (belowOrEqual.length > 0) {
+      return belowOrEqual[0].priceUsdPerCarat;
+    }
+    const lowestBracket = [...matchingGradeEntries].sort((a, b) => a.minCarat - b.minCarat)[0];
+    if (lowestBracket) {
+      return lowestBracket.priceUsdPerCarat;
+    }
+  }
+
+  return null;
 }
 
 export function getBaselineRapaportPdfCode(
@@ -145,9 +241,14 @@ export function getBaselineRapaportPdfCode(
   clarity: string,
   sheetType: RapaportSheetType
 ): number {
-  const bracket = findRapBracket(carat, sheetType);
   const normColor = normalizeRapColor(color);
   const normClarity = normalizeClarity(clarity);
+  const baselineEntries = buildBaselineRapaportEntries(sheetType);
+  const exactUsd = lookupFromEntriesOnly(carat, normColor, normClarity, baselineEntries);
+  if (exactUsd !== null) {
+    return Number((exactUsd / 100).toFixed(2));
+  }
+  const bracket = findRapBracket(carat, sheetType);
   const cFactor = COLOR_FACTOR[normColor] ?? 0.69;
   const clFactor = CLARITY_FACTOR[normClarity] ?? 0.857;
   return Math.max(4, Math.round(bracket.basePdf * cFactor * clFactor));
@@ -159,27 +260,14 @@ export function getBaselineRapaportUsd(
   clarity: string,
   sheetType: RapaportSheetType
 ): number {
-  return getBaselineRapaportPdfCode(carat, color, clarity, sheetType) * 100;
-}
-
-export function buildBaselineRapaportEntries(sheetType: RapaportSheetType): RapaportGridEntry[] {
-  const table = sheetType === 'round' ? ROUND_BRACKET_ANCHORS : PEAR_BRACKET_ANCHORS;
-  const entries: RapaportGridEntry[] = [];
-  for (const b of table) {
-    for (const color of COLOR_ORDER) {
-      for (const clarity of CLARITY_ORDER) {
-        entries.push({
-          minCarat: b.min,
-          maxCarat: b.max,
-          color,
-          clarity,
-          priceUsdPerCarat: getBaselineRapaportUsd(b.testCarat, color, clarity, sheetType),
-          source: 'baseline',
-        });
-      }
-    }
+  const normColor = normalizeRapColor(color);
+  const normClarity = normalizeClarity(clarity);
+  const baselineEntries = buildBaselineRapaportEntries(sheetType);
+  const exactUsd = lookupFromEntriesOnly(carat, normColor, normClarity, baselineEntries);
+  if (exactUsd !== null) {
+    return exactUsd;
   }
-  return entries;
+  return Math.round(getBaselineRapaportPdfCode(carat, color, clarity, sheetType) * 100);
 }
 
 export function lookupRapaportUsdPerCarat(
@@ -196,58 +284,8 @@ export function lookupRapaportUsdPerCarat(
   const normClarity = normalizeClarity(clarity);
 
   if (entries && entries.length > 0) {
-    const exactMatches = entries.filter(
-      (e) =>
-        carat >= e.minCarat - 1e-6 &&
-        carat <= e.maxCarat + 1e-6 &&
-        e.color.toUpperCase() === normColor &&
-        e.clarity.toUpperCase() === normClarity &&
-        e.priceUsdPerCarat > 0
-    );
-
-    if (exactMatches.length > 0) {
-      exactMatches.sort((a, b) => {
-        const aPdf = a.source === 'pdf' ? 0 : 1;
-        const bPdf = b.source === 'pdf' ? 0 : 1;
-        if (aPdf !== bPdf) return aPdf - bPdf;
-        return a.maxCarat - a.minCarat - (b.maxCarat - b.minCarat);
-      });
-      return exactMatches[0].priceUsdPerCarat;
-    }
-
-    // If a 10-clarity PDF omitted SI3, interpolate between SI2 and I1 inside that exact PDF bracket
-    if (normClarity === 'SI3') {
-      const pdfInBracket = entries.filter(
-        (e) =>
-          e.source === 'pdf' &&
-          carat >= e.minCarat - 1e-6 &&
-          carat <= e.maxCarat + 1e-6 &&
-          e.color.toUpperCase() === normColor &&
-          e.priceUsdPerCarat > 0
-      );
-      const si2 = pdfInBracket.find((e) => e.clarity.toUpperCase() === 'SI2');
-      const i1 = pdfInBracket.find((e) => e.clarity.toUpperCase() === 'I1');
-      if (si2 && i1) {
-        return Math.round((si2.priceUsdPerCarat + i1.priceUsdPerCarat) / 2);
-      }
-    }
-
-    // If PDF stops at 10.00-10.99 or 5.00-5.99 and carat is above highest PDF bracket, check nearest PDF bracket before falling back
-    const pdfEntries = entries.filter(
-      (e) =>
-        e.source === 'pdf' &&
-        e.color.toUpperCase() === normColor &&
-        e.clarity.toUpperCase() === normClarity &&
-        e.priceUsdPerCarat > 0
-    );
-    if (pdfEntries.length > 0) {
-      const belowMax = pdfEntries
-        .filter((e) => carat >= e.minCarat - 1e-6)
-        .sort((a, b) => b.maxCarat - a.maxCarat);
-      if (belowMax.length > 0 && carat >= 10.0 && belowMax[0].maxCarat >= 10.0) {
-        return belowMax[0].priceUsdPerCarat;
-      }
-    }
+    const found = lookupFromEntriesOnly(carat, normColor, normClarity, entries);
+    if (found !== null) return found;
   }
 
   return getBaselineRapaportUsd(carat, color, clarity, sheetType);
@@ -865,8 +903,8 @@ function parseSpatialPdfPage(
           (m) => m.centerX > prevCluster.maxX + 2 && m.centerX < cluster.minX + 6
         );
         if (betweenColors.length > 0) {
-          const minColorX = Math.min(...betweenColors.map((m) => m.x));
-          regionMinX = Math.max(prevCluster.maxX + 2, minColorX - 5);
+          const ownLeftColorX = Math.max(...betweenColors.map((m) => m.x));
+          regionMinX = Math.max(prevCluster.maxX + 2, ownLeftColorX - 5);
         } else {
           regionMinX = Math.max(prevCluster.maxX + 2, cluster.minX - 28);
         }
@@ -879,8 +917,8 @@ function parseSpatialPdfPage(
           (m) => m.centerX > cluster.maxX + 2 && m.centerX < nextCluster.minX + 6
         );
         if (betweenColors.length > 0) {
-          const minNextColorX = Math.min(...betweenColors.map((m) => m.x));
-          regionMaxX = Math.max(cluster.maxX + 2, minNextColorX - 5);
+          const nextLeftColorX = Math.max(...betweenColors.map((m) => m.x));
+          regionMaxX = Math.max(cluster.maxX + 2, nextLeftColorX - 5);
         } else {
           regionMaxX = Math.max(cluster.maxX + 2, nextCluster.minX - 28);
         }
@@ -975,11 +1013,11 @@ function finalizeCandidatesToEntries(candidates: RawCellCandidate[]): {
     return { parsedEntries: [], parsedBrackets: [] };
   }
 
-  // Determine whether the file reports in full USD (e.g. $11,400) or Rapaport x100 codes (e.g. 114, 1250)
+  // Determine whether the file reports in full USD (e.g. $11,400) or Rapaport x100 codes (e.g. 178 -> 17800, 1400 -> 140000)
   const anyHadDollar = candidates.some((c) => c.hadDollar);
   const sortedVals = candidates.map((c) => c.rawValue).sort((a, b) => a - b);
   const medianRaw = sortedVals[Math.floor(sortedVals.length / 2)];
-  const isFullUsdSheet = anyHadDollar || medianRaw >= 800;
+  const isFullUsdSheet = anyHadDollar || medianRaw >= 2000;
 
   const entriesMap = new Map<string, RapaportGridEntry>();
   const bracketLabels = new Map<string, { min: number; max: number }>();

@@ -11,10 +11,51 @@ import {
   isDirectVideoUrl,
 } from '../utils/certUrl';
 
+import { GemstoneItem } from '../types';
+
 export const GemstoneDetailScreen: React.FC = () => {
+  const { gemstones, selectedGemId, goBack } = useApp();
+  const gem = gemstones.find((g) => g.id === selectedGemId) || gemstones[0];
+  if (!gem) {
+    return (
+      <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col pb-24">
+        <header className="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant px-page-margin py-3 flex items-center gap-gutter-sm">
+          <button
+            type="button"
+            onClick={() => goBack('gems-inventory')}
+            aria-label="Back to gemstone inventory"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container-low"
+          >
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              arrow_back
+            </span>
+          </button>
+          <span className="font-title text-title-sm text-light-on-surface">Lot Removed</span>
+        </header>
+        <main className="flex-1 px-page-margin py-12 flex flex-col items-center justify-center text-center gap-3">
+          <span className="material-symbols-outlined text-4xl text-light-outline" aria-hidden="true">
+            inventory_2
+          </span>
+          <p className="font-title text-title-md text-light-on-surface">
+            No gemstones available in inventory
+          </p>
+          <button
+            type="button"
+            onClick={() => goBack('gems-inventory')}
+            className="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md"
+          >
+            Back to Inventory
+          </button>
+        </main>
+        <BottomNav variant="4-tab-inventory" searchTarget="gems-search-criteria" />
+      </div>
+    );
+  }
+  return <GemstoneDetailContent gem={gem} />;
+};
+
+const GemstoneDetailContent: React.FC<{ gem: GemstoneItem }> = ({ gem }) => {
   const {
-    gemstones,
-    selectedGemId,
     goBack,
     setChatOpen,
     watchlistIds,
@@ -31,16 +72,17 @@ export const GemstoneDetailScreen: React.FC = () => {
     t,
     userRole,
     applyBuyerPrice,
+    removeStockItem,
     activeBuyerFeedPermission,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
   const perm = activeBuyerFeedPermission;
   const canTrade = !isAdmin && (!isBuyer || perm.allowTradeActions);
+  const [confirmRemoveGem, setConfirmRemoveGem] = useState(false);
 
-  const gem = gemstones.find((g) => g.id === selectedGemId) || gemstones[0];
-  const gemTotalPrice = applyBuyerPrice(gem.totalPrice, 'gem');
-  const gemPricePerCarat = applyBuyerPrice(gem.pricePerCarat, 'gem');
+  const gemTotalPrice = applyBuyerPrice(gem.totalPrice, 'gem', gem);
+  const gemPricePerCarat = applyBuyerPrice(gem.pricePerCarat, 'gem', gem);
   const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'cert'>('video');
   const [angleDeg, setAngleDeg] = useState(0);
   const [isPlaying360, setIsPlaying360] = useState(true);
@@ -179,8 +221,61 @@ export const GemstoneDetailScreen: React.FC = () => {
               favorite
             </span>
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setConfirmRemoveGem((v) => !v)}
+              aria-label={`Remove ${gem.stockId} from stock`}
+              title="Remove Stock"
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors ${
+                confirmRemoveGem
+                  ? 'border-light-error bg-light-error text-white'
+                  : 'border-light-error/40 bg-light-surface text-light-error hover:bg-light-error-container/20'
+              }`}
+            >
+              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                delete_outline
+              </span>
+            </button>
+          )}
         </div>
       </header>
+
+      {isAdmin && confirmRemoveGem && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm gemstone removal"
+          className="mx-page-margin mt-3 rounded-md border border-light-error/40 bg-light-error-container/20 px-3 py-2.5 flex items-center justify-between gap-2"
+        >
+          <span className="font-body text-label-sm text-light-on-surface">
+            Remove <strong className="font-mono">{gem.stockId}</strong> from live inventory?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmRemoveGem(false);
+                removeStockItem({
+                  category: 'gems',
+                  id: gem.id,
+                  stockId: gem.stockId,
+                });
+                goBack('gems-inventory');
+              }}
+              className="px-2.5 py-1 rounded bg-light-error text-white font-label text-label-sm"
+            >
+              Confirm Remove
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemoveGem(false)}
+              className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 px-page-margin pt-4 flex flex-col gap-gutter-lg">
         {/* Media Viewer */}

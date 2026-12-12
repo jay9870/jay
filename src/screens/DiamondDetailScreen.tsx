@@ -18,23 +18,60 @@ import {
   RAP_CLARITY_ORDER,
 } from '../utils/rapaportParser';
 import { extractFancyParts } from '../utils/fancyColor';
+import { DIAMOND_SHAPES } from '../data/shapes';
 
-const FANCY_CALC_SHAPES = [
-  'Pear',
-  'Oval',
-  'Emerald',
-  'Princess',
-  'Cushion',
-  'Marquise',
-  'Radiant',
-  'Asscher',
-  'Heart',
-] as const;
+import { DiamondItem } from '../types';
+
+const FANCY_CALC_SHAPES: string[] = Array.from(
+  new Set([
+    ...DIAMOND_SHAPES.filter((s) => !isRoundShape(s.name)).map((s) => s.name),
+    'Cushion',
+  ])
+);
 
 export const DiamondDetailScreen: React.FC = () => {
+  const { diamonds, selectedDiamondId, goBack } = useApp();
+  const stone = diamonds.find((d) => d.id === selectedDiamondId) || diamonds[0];
+  if (!stone) {
+    return (
+      <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col pb-24">
+        <header className="sticky top-0 z-30 bg-light-surface border-b border-light-outline-variant px-page-margin py-3 flex items-center gap-gutter-sm">
+          <button
+            type="button"
+            onClick={() => goBack('diamond-inventory')}
+            aria-label="Back to diamond inventory"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container-low"
+          >
+            <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+              arrow_back
+            </span>
+          </button>
+          <span className="font-title text-title-sm text-light-on-surface">Stone Removed</span>
+        </header>
+        <main className="flex-1 px-page-margin py-12 flex flex-col items-center justify-center text-center gap-3">
+          <span className="material-symbols-outlined text-4xl text-light-outline" aria-hidden="true">
+            inventory_2
+          </span>
+          <p className="font-title text-title-md text-light-on-surface">
+            No diamonds available in inventory
+          </p>
+          <button
+            type="button"
+            onClick={() => goBack('diamond-inventory')}
+            className="px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md"
+          >
+            Back to Inventory
+          </button>
+        </main>
+        <BottomNav variant="4-tab-inventory" searchTarget="diamond-search-criteria" />
+      </div>
+    );
+  }
+  return <DiamondDetailContent stone={stone} />;
+};
+
+const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
   const {
-    diamonds,
-    selectedDiamondId,
     goBack,
     setChatOpen,
     watchlistIds,
@@ -53,14 +90,16 @@ export const DiamondDetailScreen: React.FC = () => {
     rapaportRoundSheet,
     rapaportPearSheet,
     getBuyerDiamondPricing,
+    updateDiamondRapPct,
+    removeStockItem,
     activeBuyerFeedPermission,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
   const perm = activeBuyerFeedPermission;
   const canTrade = !isAdmin && (!isBuyer || perm.allowTradeActions);
+  const [confirmRemoveStone, setConfirmRemoveStone] = useState(false);
 
-  const stone = diamonds.find((d) => d.id === selectedDiamondId) || diamonds[0];
   const isFancyStone = extractFancyParts(stone).isFancy;
   const stonePricing = getBuyerDiamondPricing(stone);
   const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'cert'>('video');
@@ -121,6 +160,7 @@ export const DiamondDetailScreen: React.FC = () => {
   const [calcDisc, setCalcDisc] = useState<string>(initialCalc.disc);
   const [calcNet, setCalcNet] = useState<string>(initialCalc.net);
   const [calcTotal, setCalcTotal] = useState<string>(initialCalc.total);
+  const [detailRapPct, setDetailRapPct] = useState<string>(initialCalc.disc);
 
   useEffect(() => {
     setOfferAmount(String(Math.round(stonePricing.totalPrice * 0.972)));
@@ -137,10 +177,12 @@ export const DiamondDetailScreen: React.FC = () => {
     setCalcDisc(next.disc);
     setCalcNet(next.net);
     setCalcTotal(next.total);
+    setDetailRapPct(next.disc);
   }, [
     stone.id,
     stone.origin,
     stonePricing.totalPrice,
+    stonePricing.rapPct,
     stonePricing.markupPct,
     stone.rapListPrice,
     rapaportRoundSheet,
@@ -389,8 +431,61 @@ export const DiamondDetailScreen: React.FC = () => {
               favorite
             </span>
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setConfirmRemoveStone((v) => !v)}
+              aria-label={`Remove ${stone.stockId} from stock`}
+              title="Remove Stock"
+              className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors ${
+                confirmRemoveStone
+                  ? 'border-light-error bg-light-error text-white'
+                  : 'border-light-error/40 bg-light-surface text-light-error hover:bg-light-error-container/20'
+              }`}
+            >
+              <span className="material-symbols-outlined text-title-lg" aria-hidden="true">
+                delete_outline
+              </span>
+            </button>
+          )}
         </div>
       </header>
+
+      {isAdmin && confirmRemoveStone && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm stock removal"
+          className="mx-page-margin mt-3 rounded-md border border-light-error/40 bg-light-error-container/20 px-3 py-2.5 flex items-center justify-between gap-2"
+        >
+          <span className="font-body text-label-sm text-light-on-surface">
+            Remove <strong className="font-mono">{stone.stockId}</strong> from live inventory?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmRemoveStone(false);
+                removeStockItem({
+                  category: 'diamonds',
+                  id: stone.id,
+                  stockId: stone.stockId,
+                });
+                goBack('diamond-inventory');
+              }}
+              className="px-2.5 py-1 rounded bg-light-error text-white font-label text-label-sm"
+            >
+              Confirm Remove
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmRemoveStone(false)}
+              className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       <main className="flex-1 px-page-margin pt-4 flex flex-col gap-gutter-lg">
         {/* 360° / HD Stone Viewer */}
@@ -687,9 +782,9 @@ export const DiamondDetailScreen: React.FC = () => {
                   <button
                     type="button"
                     id="open-price-calc-btn"
-                    aria-label="Open live price calculator"
+                    aria-label="Open Rap Calculator"
                     aria-expanded={calcOpen}
-                    title="Live Price"
+                    title="Rap Calculator"
                     onClick={() => {
                       const opening = !calcOpen;
                       setCalcOpen(opening);
@@ -699,7 +794,7 @@ export const DiamondDetailScreen: React.FC = () => {
                         }, 40);
                       }
                     }}
-                    className={`inline-flex items-center justify-center w-8 h-8 rounded-full border transition-colors shrink-0 ${
+                    className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors shrink-0 ${
                       calcOpen
                         ? 'border-light-primary bg-light-primary text-light-on-primary'
                         : 'border-light-outline-variant bg-light-surface-container-low text-light-primary hover:bg-light-surface-container'
@@ -711,15 +806,146 @@ export const DiamondDetailScreen: React.FC = () => {
                   </button>
                 )}
               </div>
-              {!isFancyStone && (!isBuyer || perm.showRapAndCash) && stoneRapListUsd > 0 && (
-                <div className="flex items-center justify-between pt-1 text-[12px] font-mono text-light-primary tabular-nums">
-                  <span>Rapaport List (US $)</span>
-                  <span>
-                    ${stoneRapListUsd.toLocaleString('en-US')}/ct · $
-                    {Math.round(stoneRapListUsd * stone.carat).toLocaleString('en-US')} USD Total
-                  </span>
-                </div>
-              )}
+              {!isFancyStone && (!isBuyer || perm.showRapAndCash) && stoneRapListUsd > 0 && (() => {
+                const parsedPct = parseFloat(detailRapPct);
+                const safePct = Number.isFinite(parsedPct)
+                  ? Math.min(200, Math.max(-99.5, parsedPct))
+                  : stonePricing.rapPct ?? 0;
+                const previewPerCt = Math.max(1, Math.round(stoneRapListUsd * (1 + safePct / 100)));
+                const previewTotal = Math.max(1, Math.round(previewPerCt * stone.carat));
+                const originPresets =
+                  stone.origin === 'Lab-Grown'
+                    ? [-95, -90, -85, -80, -70]
+                    : [-50, -40, -30, -20, -10];
+                const isModified =
+                  stonePricing.rapPct !== undefined &&
+                  Math.abs(safePct - stonePricing.rapPct) >= 0.01;
+                const applyPctPreview = (nextPct: number) => {
+                  const clamped = Number(Math.min(200, Math.max(-99.5, nextPct)).toFixed(2));
+                  const nextStr = String(clamped);
+                  setDetailRapPct(nextStr);
+                  setCalcDisc(clamped.toFixed(2));
+                  syncFromRapAndDisc(calcCarat, calcShape, calcColor, calcClarity, clamped.toFixed(2));
+                };
+                return (
+                  <div
+                    id="white-rap-percentage-option"
+                    className="mt-1 rounded-md border border-light-outline-variant bg-light-surface-container-low p-3 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-label text-label-sm text-light-primary">
+                        {stone.origin} White · Rap % Option
+                      </span>
+                      <span className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
+                        List ${stoneRapListUsd.toLocaleString('en-US')}/ct
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                      {originPresets.map((presetPct) => {
+                        const active = Math.abs(safePct - presetPct) < 0.01;
+                        return (
+                          <button
+                            key={presetPct}
+                            type="button"
+                            onClick={() => applyPctPreview(presetPct)}
+                            className={`shrink-0 px-2.5 py-1 rounded border font-mono text-label-sm tabular-nums ${
+                              active
+                                ? 'border-light-primary bg-light-primary text-light-on-primary'
+                                : 'border-light-outline-variant bg-light-surface text-light-on-surface'
+                            }`}
+                          >
+                            {presetPct > 0 ? `+${presetPct}` : presetPct}%
+                          </button>
+                        );
+                      })}
+                      {isModified && stonePricing.rapPct !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => applyPctPreview(stonePricing.rapPct!)}
+                          className="shrink-0 px-2 py-1 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-primary hover:bg-light-surface-container"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="flex items-center gap-1.5 rounded border border-light-outline-variant bg-light-surface px-2.5 py-1.5 focus-within:border-light-primary">
+                        <span className="font-label text-label-sm text-light-on-surface-variant">
+                          Rap %
+                        </span>
+                        <input
+                          id="detail-white-rap-pct-input"
+                          type="number"
+                          step="0.5"
+                          min="-99.5"
+                          max="200"
+                          aria-label={`${stone.origin} White Rap percentage`}
+                          value={detailRapPct}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setDetailRapPct(val);
+                            const num = parseFloat(val);
+                            if (Number.isFinite(num)) {
+                              setCalcDisc(num.toFixed(2));
+                              syncFromRapAndDisc(
+                                calcCarat,
+                                calcShape,
+                                calcColor,
+                                calcClarity,
+                                num.toFixed(2)
+                              );
+                            }
+                          }}
+                          className="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface tabular-nums focus:outline-none"
+                        />
+                        <span className="font-label text-label-sm text-light-on-surface-variant">%</span>
+                      </label>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="text-right font-mono text-[12px] leading-tight tabular-nums">
+                          <div className="text-light-on-surface-variant">
+                            {formatMoney(previewPerCt, currency)}/ct
+                          </div>
+                          <div className="text-light-tertiary font-medium">
+                            {formatMoney(previewTotal, currency)}
+                          </div>
+                        </div>
+                        {isAdmin ? (
+                          <button
+                            type="button"
+                            id="apply-detail-rap-pct-btn"
+                            onClick={() => updateDiamondRapPct(stone.id, safePct)}
+                            className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
+                          >
+                            Apply %
+                          </button>
+                        ) : canTrade ? (
+                          <button
+                            type="button"
+                            id="use-detail-rap-pct-offer-btn"
+                            onClick={() => {
+                              setOfferAmount(String(previewTotal));
+                              setOfferSubmitted(false);
+                              showToast(
+                                `Applied ${safePct > 0 ? `+${safePct}` : safePct}% (${formatMoney(previewTotal, currency)}) to Offer`
+                              );
+                              window.setTimeout(() => {
+                                offerInputRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'center',
+                                });
+                                offerInputRef.current?.focus();
+                              }, 60);
+                            }}
+                            className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
+                          >
+                            Use %
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <div className="pt-2 flex items-center justify-between gap-2">
@@ -733,12 +959,12 @@ export const DiamondDetailScreen: React.FC = () => {
           )}
         </section>
 
-        {/* Buyer Live Rapaport Price Calculator (Opens when calculate icon near price is clicked) */}
+        {/* Rap Calculator Drawer (Icon-only trigger; opens only when clicked) */}
         {calcOpen && !isFancyStone && (!isBuyer || (perm.showPrice && perm.showRapAndCash)) && (
           <section
             ref={calcDrawerRef}
             id="price-calc-drawer"
-            aria-label="Live price calculator"
+            aria-label="Rap Calculator"
             className="rounded-md border border-light-outline-variant bg-light-surface flex flex-col overflow-hidden"
           >
             <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-light-outline-variant bg-light-surface-container-low">
@@ -748,17 +974,17 @@ export const DiamondDetailScreen: React.FC = () => {
                     calculate
                   </span>
                 </span>
-                <h2 className="font-title text-title-md text-light-on-surface">Live Price</h2>
+                <h2 className="font-title text-title-md text-light-on-surface">Rap Calculator</h2>
               </div>
               <button
                 type="button"
                 id="close-price-calc-btn"
-                aria-label="Collapse price calculator"
+                aria-label="Close Rap Calculator"
                 onClick={() => setCalcOpen(false)}
                 className="inline-flex items-center justify-center w-7 h-7 rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container"
               >
                 <span className="material-symbols-outlined text-title-sm" aria-hidden="true">
-                  expand_less
+                  close
                 </span>
               </button>
             </div>
@@ -789,7 +1015,7 @@ export const DiamondDetailScreen: React.FC = () => {
                     id="buyer-calc-carat"
                     type="number"
                     step="0.01"
-                    min="0.30"
+                    min="0.01"
                     max="10.99"
                     value={calcCarat}
                     onChange={(e) => {

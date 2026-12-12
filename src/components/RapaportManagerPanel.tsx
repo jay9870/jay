@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { DIAMOND_SHAPES } from '../data/shapes';
 import { RapaportSheetType } from '../types';
 import {
   ALL_DIAMOND_COLORS,
@@ -13,6 +14,26 @@ import {
   ROUND_BRACKET_ANCHORS,
 } from '../utils/rapaportParser';
 
+const NON_ROUND_FANCY_SHAPES = Array.from(
+  new Set([
+    'Pear',
+    'Oval',
+    'Emerald',
+    'Princess',
+    'Cushion',
+    'Marquise',
+    'Radiant',
+    'Asscher',
+    'Heart',
+    'Baguette',
+    'Trilliant',
+    ...DIAMOND_SHAPES.map((s) => s.name).filter((name) => !isRoundShape(name)),
+    'Other Fancy',
+  ])
+);
+
+const ROUND_SHAPE_OPTIONS = ['Round', 'Circular', 'Cir. Bril.'];
+
 export const RapaportManagerPanel: React.FC = () => {
   const {
     navigateTo,
@@ -20,7 +41,9 @@ export const RapaportManagerPanel: React.FC = () => {
     rapaportPearSheet,
     uploadRapaportPdf,
     reapplyRapaportPricing,
+    applyWhiteOriginRapPct,
     clearRapaportSheet,
+    resetRapaportDefaults,
   } = useApp();
 
   const [rapUploadingSheet, setRapUploadingSheet] = useState<RapaportSheetType | null>(null);
@@ -35,6 +58,8 @@ export const RapaportManagerPanel: React.FC = () => {
   const [rapCalcMode, setRapCalcMode] = useState<'disc' | 'perct' | 'total'>('disc');
   const [rapCalcNetOverride, setRapCalcNetOverride] = useState<number | null>(null);
   const [rapCalcTotalOverride, setRapCalcTotalOverride] = useState<number | null>(null);
+  const [whiteNaturalPctInput, setWhiteNaturalPctInput] = useState<string>('-30');
+  const [whiteLabPctInput, setWhiteLabPctInput] = useState<string>('-85');
 
   const handleRapaportFileChange = async (
     sheetType: RapaportSheetType,
@@ -45,7 +70,15 @@ export const RapaportManagerPanel: React.FC = () => {
     if (!file) return;
     setRapUploadingSheet(sheetType);
     try {
-      await uploadRapaportPdf(sheetType, file);
+      const result = await uploadRapaportPdf(sheetType, file);
+      if (result.ok) {
+        setRapFlowSheet(sheetType);
+        if (sheetType === 'round') {
+          setRapCalcShape('Round');
+        } else if (isRoundShape(rapCalcShape)) {
+          setRapCalcShape('Pear');
+        }
+      }
     } finally {
       setRapUploadingSheet(null);
     }
@@ -102,9 +135,8 @@ export const RapaportManagerPanel: React.FC = () => {
     rapFlowSheet === 'round' ? rapaportRoundSheet?.entries : rapaportPearSheet?.entries;
   const activeSheetMeta =
     rapFlowSheet === 'round' ? rapaportRoundSheet : rapaportPearSheet;
-  const flowAnchors = (
-    rapFlowSheet === 'round' ? ROUND_BRACKET_ANCHORS : PEAR_BRACKET_ANCHORS
-  ).filter((b) => b.min >= 0.3);
+  const flowAnchors =
+    rapFlowSheet === 'round' ? ROUND_BRACKET_ANCHORS : PEAR_BRACKET_ANCHORS;
   const matchedBracket = findRapBracket(rapCalcCarat, rapFlowSheet);
   const effectiveRapColor = normalizeRapColor(rapCalcColor);
   const gradeLabel =
@@ -256,11 +288,82 @@ export const RapaportManagerPanel: React.FC = () => {
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      {/* White Color Percentage Option (Natural & Lab-Grown Diamonds) */}
+      <div className="rounded border border-light-outline-variant bg-light-surface-container-low p-2.5 flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-title text-label-md text-light-on-surface">
+            White Color Diamond % (Natural &amp; Lab)
+          </span>
+          <span className="font-mono text-[10px] text-light-primary">D–Z Rap %</span>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-[10px] text-light-on-surface-variant">
+              Natural White (%)
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                step="0.5"
+                min="-99.5"
+                max="200"
+                aria-label="Natural white diamond Rap percentage"
+                value={whiteNaturalPctInput}
+                onChange={(e) => setWhiteNaturalPctInput(e.target.value)}
+                className="w-full h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-mono text-[11px] tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  applyWhiteOriginRapPct('Natural', parseFloat(whiteNaturalPctInput) || 0)
+                }
+                className="shrink-0 h-8 px-2.5 rounded bg-light-primary text-light-on-primary font-label text-[11px] hover:bg-light-primary-container transition-colors"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-[10px] text-light-on-surface-variant">
+              Lab-Grown White (%)
+            </span>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                step="0.5"
+                min="-99.5"
+                max="200"
+                aria-label="Lab-Grown white diamond Rap percentage"
+                value={whiteLabPctInput}
+                onChange={(e) => setWhiteLabPctInput(e.target.value)}
+                className="w-full h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-mono text-[11px] tabular-nums"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  applyWhiteOriginRapPct('Lab-Grown', parseFloat(whiteLabPctInput) || 0)
+                }
+                className="shrink-0 h-8 px-2.5 rounded bg-light-primary text-light-on-primary font-label text-[11px] hover:bg-light-primary-container transition-colors"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="font-mono text-[11px] text-light-primary tabular-nums truncate">
           Updates Natural &amp; Lab-Grown stock in US $
         </p>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => resetRapaportDefaults()}
+            className="px-2 py-1 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-[11px] hover:border-light-primary transition-colors"
+          >
+            Load Dec 4, 2026
+          </button>
           <button
             type="button"
             onClick={() => setShowMatrix((v) => !v)}
@@ -352,8 +455,8 @@ export const RapaportManagerPanel: React.FC = () => {
                 </div>
                 <div className="font-body text-[10px] text-light-on-surface-variant">
                   {rapFlowSheet === 'round'
-                    ? 'Applies to: Natural & Lab-Grown Round · Reads 0.30–10.99 ct, D–M (N–Z→M), IF–I3 → +00 USD'
-                    : 'Natural & Lab-Grown non-Round shapes (Pear, Oval, Emerald, Princess, Cushion, Marquise, Radiant, Asscher, Heart, Baguette) → Pear Rapaport +00 USD'}
+                    ? 'Applies to: Natural & Lab-Grown Round · Reads 0.01–10.99 ct, D–M (N–Z→M), IF–I3 → +00 USD'
+                    : 'Applies to: ALL Non-Round Fancy Shapes (Pear, Oval, Emerald, Princess, Cushion, Marquise, Radiant, Asscher, Heart, Baguette, Trilliant, etc.) · 0.18–10.99 ct → Pear Rapaport +00 USD'}
                 </div>
               </div>
               <label className="shrink-0 px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-[11px] cursor-pointer hover:bg-light-primary-container transition-colors">
@@ -443,10 +546,10 @@ export const RapaportManagerPanel: React.FC = () => {
             <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
               <span className="font-label text-light-on-surface">
                 Full Grid: Color D–M × Clarity IF–I3 (
-                <span className="font-mono">{matchedBracket.label} ct</span> · PDF Rap)
+                <span className="font-mono">{matchedBracket.label} ct</span> · USD/ct ×100)
               </span>
               <span className="font-mono text-[10px] text-light-on-surface-variant shrink-0">
-                Click cell → +00 USD
+                PDF × 100 USD/ct
               </span>
             </div>
             <div className="rounded border border-light-outline-variant bg-light-surface overflow-x-auto">
@@ -487,14 +590,14 @@ export const RapaportManagerPanel: React.FC = () => {
                               setRapCalcColor(col);
                               setRapCalcClarity(cl);
                             }}
-                            title={`${col === 'M' ? 'M–Z' : col} · ${cl}: $${cellUsd.toLocaleString('en-US')}/ct`}
-                            className={`px-1.5 py-1 text-center font-mono tabular-nums cursor-pointer ${
+                            title={`${col === 'M' ? 'M–Z' : col} · ${cl}: PDF ${cellPdf} × 100 = $${cellUsd.toLocaleString('en-US')}/ct`}
+                            className={`px-1.5 py-1 text-center font-mono tabular-nums cursor-pointer whitespace-nowrap ${
                               activeCell
                                 ? 'bg-light-primary text-light-on-primary font-semibold'
                                 : 'hover:bg-light-secondary-container/50'
                             }`}
                           >
-                            {cellPdf}
+                            {cellUsd}
                           </td>
                         );
                       })}
@@ -549,22 +652,19 @@ export const RapaportManagerPanel: React.FC = () => {
                   }}
                   className="h-8 rounded border border-light-outline-variant bg-light-surface px-1 font-body text-[11px]"
                 >
-                  <optgroup label="Pear Rapaport (All Non-Round)">
-                    <option value="Pear">Pear</option>
-                    <option value="Oval">Oval</option>
-                    <option value="Emerald">Emerald</option>
-                    <option value="Princess">Princess</option>
-                    <option value="Cushion">Cushion</option>
-                    <option value="Marquise">Marquise</option>
-                    <option value="Radiant">Radiant</option>
-                    <option value="Asscher">Asscher</option>
-                    <option value="Heart">Heart</option>
-                    <option value="Baguette">Baguette</option>
-                    <option value="Trilliant">Trilliant</option>
-                    <option value="Other Fancy">Other Fancy</option>
+                  <optgroup label="Pear Rapaport (All Non-Round Fancy Shapes)">
+                    {NON_ROUND_FANCY_SHAPES.map((shape) => (
+                      <option key={shape} value={shape}>
+                        {shape}
+                      </option>
+                    ))}
                   </optgroup>
                   <optgroup label="Round Rapaport">
-                    <option value="Round">Round</option>
+                    {ROUND_SHAPE_OPTIONS.map((shape) => (
+                      <option key={shape} value={shape}>
+                        {shape}
+                      </option>
+                    ))}
                   </optgroup>
                 </select>
               </label>
@@ -573,10 +673,10 @@ export const RapaportManagerPanel: React.FC = () => {
                 <input
                   type="number"
                   step="0.01"
-                  min="0.30"
-                  max="10.99"
+                  min="0.01"
+                  max="99.99"
                   value={rapCalcCarat}
-                  onChange={(e) => setRapCalcCarat(Math.max(0.3, parseFloat(e.target.value) || 0.3))}
+                  onChange={(e) => setRapCalcCarat(Math.max(0.01, parseFloat(e.target.value) || 0.01))}
                   className="h-8 rounded border border-light-outline-variant bg-light-surface px-1 font-mono text-[11px] tabular-nums"
                 />
               </label>
@@ -633,6 +733,36 @@ export const RapaportManagerPanel: React.FC = () => {
                   }`}
                 />
               </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+              <span className="font-label text-[10px] text-light-on-surface-variant">
+                {rapCalcOrigin} White %:
+              </span>
+              <div className="flex items-center gap-1 flex-wrap">
+                {(rapCalcOrigin === 'Lab-Grown'
+                  ? [-92, -88, -85, -80, -75]
+                  : [-50, -40, -30, -20, -10]
+                ).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => {
+                      setRapCalcMode('disc');
+                      setRapCalcNetOverride(null);
+                      setRapCalcTotalOverride(null);
+                      setRapCalcDisc(pct);
+                    }}
+                    className={`px-2 py-0.5 rounded border font-mono text-[10px] tabular-nums ${
+                      rapCalcMode === 'disc' && Math.abs(effectiveCalcDisc - pct) < 0.01
+                        ? 'border-light-primary bg-light-primary text-light-on-primary'
+                        : 'border-light-outline-variant bg-light-surface text-light-on-surface hover:border-light-primary'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid grid-cols-4 gap-1.5 rounded border border-light-outline-variant bg-light-surface p-2 text-center items-center">

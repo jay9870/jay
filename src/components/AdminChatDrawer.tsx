@@ -60,7 +60,7 @@ export const AdminChatDrawer: React.FC = () => {
                 {isAdmin ? 'Live Buyer Desk Chat' : 'Live Chat to Admin'}
               </h2>
               <span className="font-label text-label-sm text-light-primary">
-                {isAdmin ? '4 Active Buyer Threads · Online' : 'DDEAL Trade Desk · Online'}
+                {isAdmin ? 'DDEAL Admin Desk · Online' : 'DDEAL Trade Desk · Online'}
               </span>
             </div>
           </div>
@@ -77,19 +77,13 @@ export const AdminChatDrawer: React.FC = () => {
         </div>
 
         <div className="p-4 flex flex-col gap-2.5 bg-light-background min-h-44 max-h-72 overflow-y-auto">
-          {isAdmin && (
-            <div className="self-start max-w-[85%] rounded-md border border-light-outline-variant bg-light-surface px-3 py-2">
-              <p className="font-body text-label-md text-light-on-surface">
-                Aarav Kapadia (DDEAL-TRD-4092): Requesting 48h memo extension on MEM-9041.
-              </p>
-              <span className="block mt-0.5 font-label text-label-sm text-light-on-surface-variant">
-                Buyer Inquiry · 2m ago
-              </span>
-            </div>
+          {chatMessages.length === 0 && (
+            <p className="font-body text-label-md text-light-on-surface-variant text-center my-auto py-6">
+              No messages yet. Start a conversation or use a quick reply below.
+            </p>
           )}
 
           {chatMessages.map((msg) => {
-            if (isAdmin && msg.id === 'msg-1') return null;
             const isOwn = isAdmin ? msg.sender === 'admin' : msg.sender === 'user';
             return (
               <div

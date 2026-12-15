@@ -14,6 +14,11 @@ import {
   FANCY_OVERTONE_OPTIONS,
   resolveFancyDiamondColor,
 } from '../utils/fancyColor';
+import {
+  DIAMOND_MILKY_OPTIONS,
+  DIAMOND_SHADE_OPTIONS,
+  resolveDiamondShadeMilkyBgm,
+} from '../utils/bgm';
 
 const SAMPLE_CSV_FORMATS: Record<
   AdminStockCategory,
@@ -22,27 +27,27 @@ const SAMPLE_CSV_FORMATS: Record<
   Diamonds: {
     fileName: 'ddeal_diamonds_full_template.csv',
     headers:
-      'StockID,Origin,Shape,Carat,Color,FancyColor,FancyIntensity,FancyOvertone,Clarity,Cut,Polish,Symmetry,Fluorescence,Shade,BGM,Lab,CertNumber,Status,Location,Measurements,DepthPct,TablePct,CrownAngle,CrownHeight,PavilionAngle,PavilionDepth,Girdle,Culet,BlackInclusion,WhiteInclusion,OpenInclusion,EyeClean,RapPct,CashPct,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
+      'StockID,Origin,Shape,Carat,Color,FancyColor,FancyIntensity,FancyOvertone,Clarity,Cut,Polish,Symmetry,Fluorescence,Shade,Milky,BGM,Lab,CertNumber,Status,Location,Measurements,DepthPct,TablePct,CrownAngle,CrownHeight,PavilionAngle,PavilionDepth,Girdle,Culet,BlackInclusion,WhiteInclusion,OpenInclusion,EyeClean,RapPct,CashPct,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,MemoName,CustomerName,BadgeTag',
     sample:
-      'DDEAL-88421,Natural,Round,1.52,D,,,,VVS1,EX,EX,EX,None,None,No,GIA,6492018412,Available,Mumbai,7.38 x 7.41 x 4.54 mm,61.4,57,34.5,15.0,40.8,43.0,Medium,None,None,None,None,Yes,-26,-2,8210,12480,https://cdn.ddeal.com/media/DDEAL-88421.jpg,https://cdn.ddeal.com/360/DDEAL-88421.mp4,https://www.gia.edu/report-check?reportno=6492018412,New Upload\n' +
-      'DDEAL-88422,Natural,Radiant,2.10,Fancy Intense Orangy Yellow,Yellow,Intense,Orangy,VS1,EX,EX,EX,Faint,None,No,GIA,6492018999,Available,Mumbai,8.35 x 6.42 x 4.38 mm,68.2,63,34.4,14.2,40.9,43.3,Medium,None,None,None,None,Yes,,,14500,30450,https://cdn.ddeal.com/media/DDEAL-88422.jpg,https://cdn.ddeal.com/360/DDEAL-88422.mp4,https://www.gia.edu/report-check?reportno=6492018999,Fancy Yellow',
-    note: 'Supports White (D-Z) & Fancy Color CSV uploads. White diamonds use RapPct or PricePerCarat; Fancy Color stones do not use Rapaport and price directly via PricePerCarat ($/ct × Carat = TotalPrice).',
+      'DDEAL-88421,Natural,Round,1.52,D,,,,VVS1,EX,EX,EX,None,None,None,No,GIA,6492018412,Available,Mumbai,7.38 x 7.41 x 4.54 mm,61.4,57,34.5,15.0,40.8,43.0,Medium,None,None,None,None,Yes,-26,-2,8210,12480,https://cdn.ddeal.com/media/DDEAL-88421.jpg,https://cdn.ddeal.com/360/DDEAL-88421.mp4,https://www.gia.edu/report-check?reportno=6492018412,MEM-DEL-01,Kapadia Jewels,New Upload\n' +
+      'DDEAL-88422,Natural,Radiant,2.10,Fancy Intense Orangy Yellow,Yellow,Intense,Orangy,VS1,EX,EX,EX,Faint,None,None,No,GIA,6492018999,Available,Mumbai,8.35 x 6.42 x 4.38 mm,68.2,63,34.4,14.2,40.9,43.3,Medium,None,None,None,None,Yes,,-2,14500,30450,https://cdn.ddeal.com/media/DDEAL-88422.jpg,https://cdn.ddeal.com/360/DDEAL-88422.mp4,https://www.gia.edu/report-check?reportno=6492018999,,,Fancy Yellow',
+    note: 'Includes Shade & Milky columns: Shade=None + Milky=None automatically sets No BGM; any other value marks BGM. Also supports White/Fancy Color, MemoName & CustomerName.',
   },
   Gems: {
     fileName: 'ddeal_gems_full_template.csv',
     headers:
-      'StockID,Variety,Carat,ColorTone,Origin,Treatment,CutShape,Measurements,Transparency,Lab,CertNumber,Status,Location,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
+      'StockID,Variety,Carat,ColorTone,Origin,Treatment,CutShape,Measurements,Transparency,Lab,CertNumber,Status,Location,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,MemoName,CustomerName,BadgeTag',
     sample:
-      'DDEAL-G1042,Emerald,2.85,Vivid Muzo Green,Colombian,Minor Oil,Octagonal Step,9.4 x 7.2 x 5.3 mm,Eye Clean,SSEF,112948,Available,Mumbai,6386,18200,https://cdn.ddeal.com/media/DDEAL-G1042.jpg,https://cdn.ddeal.com/360/DDEAL-G1042.mp4,https://www.ssef.ch/cert/112948,New Upload',
-    note: 'Includes Variety, Origin, Treatment, CutShape, Transparency, Lab, ImageLink, VideoLink & CertLink.',
+      'DDEAL-G1042,Emerald,2.85,Vivid Muzo Green,Colombian,Minor Oil,Octagonal Step,9.4 x 7.2 x 5.3 mm,Eye Clean,SSEF,112948,Available,Mumbai,6386,18200,https://cdn.ddeal.com/media/DDEAL-G1042.jpg,https://cdn.ddeal.com/360/DDEAL-G1042.mp4,https://www.ssef.ch/cert/112948,MEM-GEM-02,Kapadia Jewels,New Upload',
+    note: 'Includes Variety, Origin, Treatment, CutShape, Transparency, Lab, ImageLink, VideoLink, CertLink, MemoName & CustomerName.',
   },
   Jewellery: {
     fileName: 'ddeal_jewellery_full_template.csv',
     headers:
-      'StockID,Category,Title,Metal,SettingStyle,TotalCarat,CenterStone,SideStones,GrossWeight,Sizing,HallmarkLab,CertNumber,Status,Location,AvailabilityLabel,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
+      'StockID,Category,Origin,Title,Metal,SettingStyle,TotalCarat,CenterStone,SideStones,GrossWeight,Sizing,HallmarkLab,CertNumber,Status,Location,AvailabilityLabel,TotalPrice,ImageLink,ImageLink2,ImageLink3,VideoLink,CertLink,MemoName,CustomerName,BadgeTag',
     sample:
-      'DDEAL-J5188,Bracelet,5.00 ctw Diamond Tennis Bracelet,18K White Gold,4-Prong Basket,5.00,E-F VS1 Natural Round,100% Natural EX Cut,11.4 g,7.0 inch,IGI,4920118,Available,Mumbai,In Vault · Ready to Ship,6850,https://cdn.ddeal.com/media/DDEAL-J5188.jpg,https://cdn.ddeal.com/360/DDEAL-J5188.mp4,https://www.igi.org/verify.php?r=4920118,New Upload',
-    note: 'Includes Category, Title, Metal, Setting, Weights, Sizing, ImageLink, VideoLink & CertLink.',
+      'DDEAL-J5188,Bracelet,Natural,5.00 ctw Diamond Tennis Bracelet,18K White Gold,4-Prong Basket,5.00,E-F VS1 Natural Round,100% Natural EX Cut,11.4 g,7.0 inch,IGI,4920118,Available,Mumbai,In Vault · Ready to Ship,6850,https://cdn.ddeal.com/media/DDEAL-J5188-1.jpg,https://cdn.ddeal.com/media/DDEAL-J5188-2.jpg,https://cdn.ddeal.com/media/DDEAL-J5188-3.jpg,https://cdn.ddeal.com/360/DDEAL-J5188.mp4,https://www.igi.org/verify.php?r=4920118,MEM-JW-01,Kapadia Jewels,New Upload',
+    note: 'Includes 3 Images (ImageLink, ImageLink2, ImageLink3), 1 Video (VideoLink), Certificate (CertLink), MemoName & CustomerName.',
   },
 };
 
@@ -60,6 +65,8 @@ export const AdminConsoleScreen: React.FC = () => {
     stockBatches,
     addSingleStockLot,
     publishCsvBatch,
+    exportAdminStockCsv,
+    adminMasterStock,
     diamonds,
     gemstones,
     jewellery,
@@ -95,8 +102,12 @@ export const AdminConsoleScreen: React.FC = () => {
   const [specInput, setSpecInput] = useState('');
   const [priceInput, setPriceInput] = useState('');
   const [imageLinkInput, setImageLinkInput] = useState('');
+  const [imageLink2Input, setImageLink2Input] = useState('');
+  const [imageLink3Input, setImageLink3Input] = useState('');
   const [videoLinkInput, setVideoLinkInput] = useState('');
   const [certLinkInput, setCertLinkInput] = useState('');
+  const [memoNameInput, setMemoNameInput] = useState('');
+  const [customerNameInput, setCustomerNameInput] = useState('');
   const [showFullSpecs, setShowFullSpecs] = useState(false);
 
   // Full detail fields (Diamonds / Gems / Jewellery)
@@ -113,7 +124,8 @@ export const AdminConsoleScreen: React.FC = () => {
   const [symmetryInput, setSymmetryInput] = useState('EX');
   const [fluorInput, setFluorInput] = useState('None');
   const [shadeInput, setShadeInput] = useState('None');
-  const [bgmInput, setBgmInput] = useState(false);
+  const [milkyInput, setMilkyInput] = useState('None');
+  const autoBgmInfo = resolveDiamondShadeMilkyBgm({ shade: shadeInput, milky: milkyInput });
   const [labInput, setLabInput] = useState('GIA');
   const [locationInput, setLocationInput] = useState('Mumbai');
   const [measurementsInput, setMeasurementsInput] = useState('');
@@ -481,8 +493,12 @@ export const AdminConsoleScreen: React.FC = () => {
       spec: specInput,
       basePrice: Number(priceInput),
       imageLink: imageLinkInput,
+      imageLink2: selectedCategory === 'Jewellery' ? imageLink2Input : undefined,
+      imageLink3: selectedCategory === 'Jewellery' ? imageLink3Input : undefined,
       videoLink: videoLinkInput,
       certLink: certLinkInput,
+      memoName: memoNameInput || undefined,
+      customerName: customerNameInput || undefined,
       location: locationInput,
       lab: labInput,
       measurements: measurementsInput,
@@ -498,8 +514,9 @@ export const AdminConsoleScreen: React.FC = () => {
       polish: polishInput,
       symmetry: symmetryInput,
       fluorescence: fluorInput,
-      shade: shadeInput,
-      bgm: bgmInput,
+      shade: autoBgmInfo.shade,
+      milky: autoBgmInfo.milky,
+      bgm: autoBgmInfo.bgm,
       depthPct: depthPctInput ? parseFloat(depthPctInput) : undefined,
       tablePct: tablePctInput ? parseFloat(tablePctInput) : undefined,
       crownAngle: crownAngleInput ? parseFloat(crownAngleInput) : undefined,
@@ -553,8 +570,12 @@ export const AdminConsoleScreen: React.FC = () => {
     setSpecInput('');
     setPriceInput('');
     setImageLinkInput('');
+    setImageLink2Input('');
+    setImageLink3Input('');
     setVideoLinkInput('');
     setCertLinkInput('');
+    setMemoNameInput('');
+    setCustomerNameInput('');
     setCaratInput('');
     setMeasurementsInput('');
     setRapPctInput('');
@@ -563,6 +584,8 @@ export const AdminConsoleScreen: React.FC = () => {
     setFancyColorInput('');
     setFancyIntensityInput('');
     setFancyOvertoneInput('None');
+    setShadeInput('None');
+    setMilkyInput('None');
   };
 
   const handleCopySample = async (cat: AdminStockCategory) => {
@@ -1074,6 +1097,44 @@ export const AdminConsoleScreen: React.FC = () => {
                         </>
                       )}
                     </div>
+                    <div className="col-span-2 grid grid-cols-3 gap-2 items-end rounded border border-light-outline-variant bg-light-surface-container-low p-2.5">
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Shade</span>
+                        <select
+                          value={shadeInput}
+                          onChange={(e) => setShadeInput(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface px-2 py-1.5 font-body text-label-sm text-light-on-surface"
+                        >
+                          {DIAMOND_SHADE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Milky</span>
+                        <select
+                          value={milkyInput}
+                          onChange={(e) => setMilkyInput(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface px-2 py-1.5 font-body text-label-sm text-light-on-surface"
+                        >
+                          {DIAMOND_MILKY_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="flex flex-col gap-1">
+                        <span className="font-label text-[11px] text-light-on-surface-variant">Auto BGM</span>
+                        <div
+                          className={`rounded border px-2 py-1.5 font-label text-label-sm text-center ${
+                            autoBgmInfo.isNoBgm
+                              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                              : 'border-amber-300 bg-amber-50 text-amber-800'
+                          }`}
+                        >
+                          {autoBgmInfo.isNoBgm ? 'No BGM' : 'Has BGM'}
+                        </div>
+                      </div>
+                    </div>
                   </>
                 ) : (
                   <label className="flex flex-col gap-1">
@@ -1090,15 +1151,41 @@ export const AdminConsoleScreen: React.FC = () => {
 
                 {/* Media & Certificate Links */}
                 <label className="col-span-2 flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Image Link (URL)</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    {selectedCategory === 'Jewellery' ? 'Image 1 Link (Primary URL)' : 'Image Link (URL)'}
+                  </span>
                   <input
                     type="url"
-                    placeholder="https://cdn.ddeal.com/media/lot-photo.jpg"
+                    placeholder="https://cdn.ddeal.com/media/lot-photo-1.jpg"
                     value={imageLinkInput}
                     onChange={(e) => setImageLinkInput(e.target.value)}
                     className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-label-sm text-light-on-surface"
                   />
                 </label>
+                {selectedCategory === 'Jewellery' && (
+                  <>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Image 2 Link (URL)</span>
+                      <input
+                        type="url"
+                        placeholder="https://cdn.ddeal.com/media/lot-photo-2.jpg"
+                        value={imageLink2Input}
+                        onChange={(e) => setImageLink2Input(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-label-sm text-light-on-surface"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Image 3 Link (URL)</span>
+                      <input
+                        type="url"
+                        placeholder="https://cdn.ddeal.com/media/lot-photo-3.jpg"
+                        value={imageLink3Input}
+                        onChange={(e) => setImageLink3Input(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-label-sm text-light-on-surface"
+                      />
+                    </label>
+                  </>
+                )}
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-on-surface-variant">Video Link (360° URL)</span>
                   <input
@@ -1117,6 +1204,41 @@ export const AdminConsoleScreen: React.FC = () => {
                     value={certLinkInput}
                     onChange={(e) => setCertLinkInput(e.target.value)}
                     className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-label-sm text-light-on-surface"
+                  />
+                </label>
+
+                <datalist id="admin-console-customers">
+                  {Array.from(
+                    new Set(
+                      registeredUsers
+                        .filter((u) => u.role === 'buyer')
+                        .map((u) => u.companyName || u.fullName)
+                    )
+                  )
+                    .filter(Boolean)
+                    .map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                </datalist>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">Memo Name (Optional)</span>
+                  <input
+                    type="text"
+                    placeholder="MEM-2026-01"
+                    value={memoNameInput}
+                    onChange={(e) => setMemoNameInput(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-mono text-label-sm text-light-on-surface"
+                  />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">Customer Name (Optional)</span>
+                  <input
+                    type="text"
+                    list="admin-console-customers"
+                    placeholder="Kapadia Jewels"
+                    value={customerNameInput}
+                    onChange={(e) => setCustomerNameInput(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 font-body text-label-sm text-light-on-surface"
                   />
                 </label>
 
@@ -1255,20 +1377,35 @@ export const AdminConsoleScreen: React.FC = () => {
                       </div>
                     </label>
                     <label className="flex flex-col gap-1">
-                      <span className="font-label text-label-sm text-light-on-surface-variant">Fluor / Shade</span>
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Fluorescence</span>
+                      <input
+                        type="text"
+                        value={fluorInput}
+                        onChange={(e) => setFluorInput(e.target.value)}
+                        className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-1">
+                      <span className="font-label text-label-sm text-light-on-surface-variant">Shade / Milky</span>
                       <div className="grid grid-cols-2 gap-1">
-                        <input
-                          type="text"
-                          value={fluorInput}
-                          onChange={(e) => setFluorInput(e.target.value)}
-                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
-                        />
-                        <input
-                          type="text"
+                        <select
                           value={shadeInput}
                           onChange={(e) => setShadeInput(e.target.value)}
                           className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
-                        />
+                        >
+                          {DIAMOND_SHADE_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                        <select
+                          value={milkyInput}
+                          onChange={(e) => setMilkyInput(e.target.value)}
+                          className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-body text-label-sm"
+                        >
+                          {DIAMOND_MILKY_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
                       </div>
                     </label>
                     <label className="flex flex-col gap-1">
@@ -1440,15 +1577,17 @@ export const AdminConsoleScreen: React.FC = () => {
                         />
                         Eye Clean
                       </label>
-                      <label className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface">
-                        <input
-                          type="checkbox"
-                          checked={bgmInput}
-                          onChange={(e) => setBgmInput(e.target.checked)}
-                          className="accent-light-primary"
-                        />
-                        BGM
-                      </label>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-label text-label-sm ${
+                          autoBgmInfo.isNoBgm
+                            ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                            : 'border-amber-300 bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {autoBgmInfo.isNoBgm
+                          ? 'Auto: No BGM (Shade & Milky None)'
+                          : `Auto: BGM (${autoBgmInfo.shade} / ${autoBgmInfo.milky})`}
+                      </span>
                     </div>
                   </div>
                 )}
@@ -1760,7 +1899,12 @@ export const AdminConsoleScreen: React.FC = () => {
               const filteredLots = allLiveLots.filter((lot) => {
                 if (stockManageCat !== 'all' && lot.category !== stockManageCat) return false;
                 if (!q) return true;
-                return `${lot.stockId} ${lot.title} ${lot.subtitle}`.toLowerCase().includes(q);
+                const masterInfo = adminMasterStock.find(
+                  (m) => m.stockId.trim().toLowerCase() === lot.stockId.trim().toLowerCase()
+                );
+                return `${lot.stockId} ${lot.title} ${lot.subtitle} ${masterInfo?.memoName || ''} ${masterInfo?.customerName || ''}`
+                  .toLowerCase()
+                  .includes(q);
               });
               const visibleLots = stockManageShowAll ? filteredLots : filteredLots.slice(0, 12);
               const allVisibleSelected =
@@ -1771,18 +1915,27 @@ export const AdminConsoleScreen: React.FC = () => {
                   aria-label="Manage and remove live stock"
                   className="rounded-md border border-light-outline-variant bg-light-surface p-card-padding flex flex-col gap-3"
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div>
                       <h2 className="font-title text-title-md text-light-on-surface">
                         Manage &amp; Remove Stock
                       </h2>
                       <p className="font-body text-label-sm text-light-on-surface-variant">
-                        Remove single or multiple lots from Live Inventory &amp; Supplier Feed
+                        Remove single or multiple lots or export stock CSV with Memo &amp; Customer names
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-sm bg-light-surface-container-low font-mono text-label-sm text-light-primary tabular-nums shrink-0">
-                      {filteredLots.length} Lots
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => exportAdminStockCsv(stockManageCat)}
+                        className="px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-[11px] text-light-primary hover:border-light-primary"
+                      >
+                        Export {stockManageCat === 'jewellery' ? 'Jewellery ' : ''}CSV
+                      </button>
+                      <span className="px-2 py-0.5 rounded-sm bg-light-surface-container-low font-mono text-label-sm text-light-primary tabular-nums">
+                        {filteredLots.length} Lots
+                      </span>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-4 gap-1 p-1 rounded-md bg-light-surface-container-low border border-light-outline-variant">
@@ -1874,7 +2027,11 @@ export const AdminConsoleScreen: React.FC = () => {
                     </p>
                   ) : (
                     <div className="flex flex-col gap-2">
-                      {visibleLots.map((lot) => (
+                      {visibleLots.map((lot) => {
+                        const masterInfo = adminMasterStock.find(
+                          (m) => m.stockId.trim().toLowerCase() === lot.stockId.trim().toLowerCase()
+                        );
+                        return (
                         <div
                           key={lot.key}
                           className="rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2 flex items-center justify-between gap-2"
@@ -1894,13 +2051,18 @@ export const AdminConsoleScreen: React.FC = () => {
                               className="mt-0.5 accent-light-primary w-4 h-4 rounded shrink-0"
                             />
                             <div className="min-w-0 flex flex-col">
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className="font-mono text-mono-sm text-light-primary tabular-nums">
                                   {lot.stockId}
                                 </span>
                                 <span className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
                                   ${lot.totalPrice.toLocaleString('en-US')}
                                 </span>
+                                {(masterInfo?.memoName || masterInfo?.customerName) && (
+                                  <span className="px-1.5 py-0.5 rounded-sm bg-light-tertiary-container text-light-on-tertiary-container font-mono text-[10px] truncate">
+                                    {[masterInfo.memoName, masterInfo.customerName].filter(Boolean).join(' · ')}
+                                  </span>
+                                )}
                               </div>
                               <p className="font-label text-label-sm text-light-on-surface truncate">
                                 {lot.title}
@@ -1949,7 +2111,8 @@ export const AdminConsoleScreen: React.FC = () => {
                             </button>
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                       {filteredLots.length > 12 && (
                         <button
                           type="button"
@@ -1973,36 +2136,42 @@ export const AdminConsoleScreen: React.FC = () => {
                 Recent Stock Batches
               </h2>
               <div className="flex flex-col gap-2">
-                {stockBatches.map((b) => (
-                  <div
-                    key={b.id}
-                    className="rounded-md border border-light-outline-variant bg-light-surface px-3.5 py-2.5 flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-mono text-mono-sm text-light-on-surface">
-                        {b.id} · {b.category}
-                      </p>
-                      <p className="font-body text-label-sm text-light-on-surface-variant truncate">
-                        {b.summary} · {b.timeLabel}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="px-2 py-0.5 rounded-sm bg-emerald-50 text-emerald-800 border border-emerald-200 font-label text-label-sm">
-                        {b.status}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeStockBatch(b.id)}
-                        aria-label={`Remove batch ${b.id}`}
-                        className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-error/40 text-light-error hover:bg-light-error-container/20"
-                      >
-                        <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                          delete_outline
-                        </span>
-                      </button>
-                    </div>
+                {stockBatches.length === 0 ? (
+                  <div className="rounded-md border border-dashed border-light-outline-variant bg-light-surface px-4 py-4 text-center font-body text-label-sm text-light-on-surface-variant">
+                    No upload batches yet. Upload a CSV/Excel file or add a single lot above.
                   </div>
-                ))}
+                ) : (
+                  stockBatches.map((b) => (
+                    <div
+                      key={b.id}
+                      className="rounded-md border border-light-outline-variant bg-light-surface px-3.5 py-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono text-mono-sm text-light-on-surface">
+                          {b.id} · {b.category}
+                        </p>
+                        <p className="font-body text-label-sm text-light-on-surface-variant truncate">
+                          {b.summary} · {b.timeLabel}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2 py-0.5 rounded-sm bg-emerald-50 text-emerald-800 border border-emerald-200 font-label text-label-sm">
+                          {b.status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeStockBatch(b.id)}
+                          aria-label={`Remove batch ${b.id}`}
+                          className="inline-flex items-center justify-center w-7 h-7 rounded border border-light-error/40 text-light-error hover:bg-light-error-container/20"
+                        >
+                          <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                            delete_outline
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </section>
 

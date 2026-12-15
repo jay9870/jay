@@ -1,7 +1,9 @@
 import React from 'react';
 import { AdminChatDrawer } from './components/AdminChatDrawer';
 import { CertPreviewModal } from './components/CertPreviewModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { HoldDurationModal } from './components/HoldDurationModal';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppProvider, useApp } from './context/AppContext';
 import { AdminConsoleScreen } from './screens/AdminConsoleScreen';
 import { AdminKycApprovalsScreen } from './screens/AdminKycApprovalsScreen';
@@ -86,6 +88,7 @@ const AppRouter: React.FC = () => {
       <HoldDurationModal />
       <AdminChatDrawer />
       <CertPreviewModal />
+      <OfflineIndicator />
       {toast && (
         <div
           role="status"
@@ -101,8 +104,10 @@ const AppRouter: React.FC = () => {
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppRouter />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppRouter />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }

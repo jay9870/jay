@@ -93,6 +93,7 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
     updateDiamondRapPct,
     removeStockItem,
     activeBuyerFeedPermission,
+    adminMasterStock,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
@@ -322,7 +323,8 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
           ['Crown Angle / Height', `${stone.crownAngle} deg / ${stone.crownHeight}%`],
           ['Pavilion Angle / Depth', `${stone.pavilionAngle} deg / ${stone.pavilionDepth}%`],
           ['Girdle / Culet', `${stone.girdle} / ${stone.culet}`],
-          ['Shade / Eye Clean', `${stone.bgm ? stone.shade : 'No BGM'} / ${stone.eyeClean ? 'Yes' : 'No'}`],
+          ['Shade / Milky / BGM', `${stone.shade || 'None'} / ${stone.milky || 'None'} / ${stone.bgm ? 'BGM' : 'No BGM'}`],
+          ['Eye Clean', stone.eyeClean ? 'Yes' : 'No'],
         ],
       }),
     [stone, title]
@@ -379,6 +381,19 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
             <span className="font-label text-label-sm text-light-primary">
               {stone.status} · {!isBuyer || perm.showLocation ? stone.location : 'Trade Vault'}
             </span>
+            {isAdmin && (() => {
+              const master = adminMasterStock.find(
+                (m) => m.stockId.trim().toLowerCase() === stone.stockId.trim().toLowerCase()
+              );
+              const memoDisplay = master?.memoName || memo?.memoName;
+              const custDisplay = master?.customerName || memo?.customerName;
+              if (!memoDisplay && !custDisplay) return null;
+              return (
+                <span className="font-mono text-[10px] text-light-on-surface-variant truncate">
+                  {[memoDisplay ? `Memo: ${memoDisplay}` : '', custDisplay || ''].filter(Boolean).join(' · ')}
+                </span>
+              );
+            })()}
           </div>
         </div>
         <div className="flex items-center gap-gutter-sm">
@@ -1266,7 +1281,13 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
                   { label: 'Fluorescence', val: stone.fluorescence },
                   { label: 'Measurements', val: stone.measurements },
                   { label: 'Depth / Table', val: `${stone.depthPct}% / ${stone.tablePct}%` },
-                  { label: 'Shade / BGM', val: stone.bgm ? stone.shade : 'No BGM' },
+                  { label: 'Shade / Milky', val: `${stone.shade || 'None'} / ${stone.milky || 'None'}` },
+                  {
+                    label: 'BGM Status',
+                    val: stone.bgm
+                      ? `BGM (${[stone.shade && stone.shade !== 'None' ? stone.shade : '', stone.milky && stone.milky !== 'None' ? `${stone.milky} Milky` : ''].filter(Boolean).join(' · ') || 'Yes'})`
+                      : 'No BGM',
+                  },
                   { label: 'Girdle / Culet', val: `${stone.girdle} / ${stone.culet}` },
                   ...(isFancyStone
                     ? !isBuyer || perm.showPrice

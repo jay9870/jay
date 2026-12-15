@@ -32,6 +32,7 @@ export const MemosConsignmentsScreen: React.FC = () => {
     toggleBagItem,
     showToast,
     userRole,
+    chatMessages,
   } = useApp();
   const isAdmin = userRole === 'admin';
 
@@ -58,7 +59,9 @@ export const MemosConsignmentsScreen: React.FC = () => {
   const filteredMemos = memos.filter(
     (m) =>
       !q ||
-      `${m.id} ${m.stockId} ${m.title} ${m.subtitle} ${m.location} ${m.status}`.toLowerCase().includes(q)
+      `${m.id} ${m.stockId} ${m.title} ${m.subtitle} ${m.location} ${m.status} ${m.memoName || ''} ${m.customerName || ''}`
+        .toLowerCase()
+        .includes(q)
   );
   const filteredOffers = offers.filter(
     (o) => !q || `${o.id} ${o.stockId} ${o.title} ${o.subtitle} ${o.status}`.toLowerCase().includes(q)
@@ -70,29 +73,15 @@ export const MemosConsignmentsScreen: React.FC = () => {
     (o) => !q || `${o.id} ${o.itemsSummary} ${o.status}`.toLowerCase().includes(q)
   );
 
-  const staticMessages = [
-    {
-      id: 'tm-1',
-      sender: 'Rohan Mehta · DDEAL Desk',
-      time: '2m ago',
-      unread: true,
-      body: 'Hold approved for DDEAL-84519 (1.72ct E VVS2). Proforma invoice is ready once you confirm the order.',
-    },
-    {
-      id: 'tm-2',
-      sender: 'Logistics & Vault',
-      time: '1h ago',
-      unread: true,
-      body: 'Parcel #ORD-78412 cleared customs and is scheduled for afternoon armored delivery in Mumbai.',
-    },
-    {
-      id: 'tm-3',
-      sender: 'Price Drop Alert',
-      time: 'Yesterday',
+  const staticMessages = chatMessages
+    .map((m) => ({
+      id: m.id,
+      sender: m.senderLabel,
+      time: m.timestamp,
       unread: false,
-      body: 'KGK-91044 (2.04ct Oval E VS1) reduced by 3%. Your offer review priority has been updated.',
-    },
-  ].filter((m) => !q || `${m.sender} ${m.body}`.toLowerCase().includes(q));
+      body: m.text,
+    }))
+    .filter((m) => !q || `${m.sender} ${m.body}`.toLowerCase().includes(q));
 
   const totalMemoValue = memos.reduce((acc, m) => acc + m.totalPrice, 0);
 
@@ -268,6 +257,13 @@ export const MemosConsignmentsScreen: React.FC = () => {
                       <p className="font-label text-label-md text-light-on-surface-variant truncate">
                         {memo.subtitle}
                       </p>
+                      {(memo.memoName || memo.customerName) && (
+                        <p className="font-mono text-[11px] text-light-on-surface-variant truncate">
+                          {memo.memoName ? `Memo: ${memo.memoName}` : ''}
+                          {memo.memoName && memo.customerName ? ' · ' : ''}
+                          {memo.customerName ? `Customer: ${memo.customerName}` : ''}
+                        </p>
+                      )}
                       <p
                         className={`font-label text-label-sm ${
                           memo.status === 'Active · Day 3 of 7'
@@ -785,7 +781,7 @@ export const MemosConsignmentsScreen: React.FC = () => {
                     {formatMoney(order.totalPrice, currency)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between gap-2 pt-1">
                   <span className="font-body text-label-sm text-light-on-surface-variant">{order.paymentTerm}</span>
                   <button
                     type="button"

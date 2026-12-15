@@ -1,0 +1,647 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        (request.auth.token.email is string && request.auth.token.email.lower() == 'jeeln9870@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isDocOwner() {
+      return isVerifiedUser() && (
+        existing().ownerUid == request.auth.uid ||
+        ('ownerEmail' in existing() &&
+          existing().ownerEmail is string &&
+          existing().ownerEmail.size() > 0 &&
+          request.auth.token.email is string &&
+          existing().ownerEmail == request.auth.token.email)
+      );
+    }
+
+    // Validation helpers (safe for both create and update)
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() > 3 && data.email.size() <= 160 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRegisteredUser(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'accountType', 'fullName', 'email',
+          'role', 'approved', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'password', 'accountType', 'fullName', 'companyName',
+          'email', 'phone', 'country', 'role', 'approved', 'blocked', 'blockedAt',
+          'tradeLicenseNo', 'gstNo', 'panNo', 'address', 'stockCategory', 'feedMethod',
+          'deskCode', 'approvalLimit', 'hubs', 'adminTitle', 'docExpiries', 'docFiles',
+          'userCreatedAt', 'ownerUid', 'ownerEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 80 &&
+        (!('password' in data) || (data.password is string && data.password.size() <= 120)) &&
+        data.accountType in ['Customer', 'Company', 'Supplier'] &&
+        data.fullName is string && data.fullName.size() <= 140 &&
+        (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 160)) &&
+        data.email is string && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('country' in data) || (data.country is string && data.country.size() <= 80)) &&
+        data.role in ['buyer', 'admin', 'supplier'] &&
+        data.approved is bool &&
+        (!('blocked' in data) || data.blocked is bool) &&
+        (!('blockedAt' in data) || (data.blockedAt is string && data.blockedAt.size() <= 60)) &&
+        (!('tradeLicenseNo' in data) || (data.tradeLicenseNo is string && data.tradeLicenseNo.size() <= 80)) &&
+        (!('gstNo' in data) || (data.gstNo is string && data.gstNo.size() <= 80)) &&
+        (!('panNo' in data) || (data.panNo is string && data.panNo.size() <= 80)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('stockCategory' in data) || (data.stockCategory is string && data.stockCategory.size() <= 80)) &&
+        (!('feedMethod' in data) || (data.feedMethod is string && data.feedMethod.size() <= 80)) &&
+        (!('deskCode' in data) || (data.deskCode is string && data.deskCode.size() <= 60)) &&
+        (!('approvalLimit' in data) || (data.approvalLimit is string && data.approvalLimit.size() <= 80)) &&
+        (!('hubs' in data) || (data.hubs is string && data.hubs.size() <= 160)) &&
+        (!('adminTitle' in data) || (data.adminTitle is string && data.adminTitle.size() <= 120)) &&
+        (!('docExpiries' in data) || data.docExpiries is map) &&
+        (!('docFiles' in data) || data.docFiles is map) &&
+        (!('userCreatedAt' in data) || (data.userCreatedAt is string && data.userCreatedAt.size() <= 60)) &&
+        isValidId(data.ownerUid) &&
+        (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDiamondItem(data) {
+      return data.keys().hasAll([
+          'id', 'stockId', 'origin', 'shape', 'carat', 'color',
+          'clarity', 'status', 'totalPrice', 'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'stockId', 'origin', 'shape', 'carat', 'color',
+          'fancyColor', 'fancyIntensity', 'fancyOvertone', 'clarity',
+          'cut', 'polish', 'symmetry', 'fluorescence', 'shade', 'bgm',
+          'lab', 'certNumber', 'status', 'location', 'measurements',
+          'depthPct', 'tablePct', 'crownAngle', 'crownHeight',
+          'pavilionAngle', 'pavilionDepth', 'girdle', 'culet',
+          'blackInclusion', 'whiteInclusion', 'openInclusion', 'eyeClean',
+          'rapPct', 'cashPct', 'rapListPrice', 'pricePerCarat', 'totalPrice',
+          'image', 'videoUrl', 'certUrl', 'badgeTag',
+          'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.stockId is string && data.stockId.size() > 0 && data.stockId.size() <= 80 &&
+        data.origin in ['Natural', 'Lab-Grown'] &&
+        data.shape is string && data.shape.size() <= 60 &&
+        data.carat is number && data.carat >= 0 &&
+        data.color is string && data.color.size() <= 80 &&
+        (!('fancyColor' in data) || (data.fancyColor is string && data.fancyColor.size() <= 60)) &&
+        (!('fancyIntensity' in data) || (data.fancyIntensity is string && data.fancyIntensity.size() <= 60)) &&
+        (!('fancyOvertone' in data) || (data.fancyOvertone is string && data.fancyOvertone.size() <= 60)) &&
+        data.clarity is string && data.clarity.size() <= 30 &&
+        (!('cut' in data) || (data.cut is string && data.cut.size() <= 30)) &&
+        (!('polish' in data) || (data.polish is string && data.polish.size() <= 30)) &&
+        (!('symmetry' in data) || (data.symmetry is string && data.symmetry.size() <= 30)) &&
+        (!('fluorescence' in data) || (data.fluorescence is string && data.fluorescence.size() <= 60)) &&
+        (!('shade' in data) || (data.shade is string && data.shade.size() <= 60)) &&
+        (!('bgm' in data) || data.bgm is bool) &&
+        (!('lab' in data) || (data.lab is string && data.lab.size() <= 40)) &&
+        (!('certNumber' in data) || (data.certNumber is string && data.certNumber.size() <= 80)) &&
+        data.status in ['Available', 'Memo'] &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 80)) &&
+        (!('measurements' in data) || (data.measurements is string && data.measurements.size() <= 100)) &&
+        (!('depthPct' in data) || data.depthPct is number) &&
+        (!('tablePct' in data) || data.tablePct is number) &&
+        (!('crownAngle' in data) || data.crownAngle is number) &&
+        (!('crownHeight' in data) || data.crownHeight is number) &&
+        (!('pavilionAngle' in data) || data.pavilionAngle is number) &&
+        (!('pavilionDepth' in data) || data.pavilionDepth is number) &&
+        (!('girdle' in data) || (data.girdle is string && data.girdle.size() <= 60)) &&
+        (!('culet' in data) || (data.culet is string && data.culet.size() <= 40)) &&
+        (!('blackInclusion' in data) || (data.blackInclusion is string && data.blackInclusion.size() <= 60)) &&
+        (!('whiteInclusion' in data) || (data.whiteInclusion is string && data.whiteInclusion.size() <= 60)) &&
+        (!('openInclusion' in data) || (data.openInclusion is string && data.openInclusion.size() <= 60)) &&
+        (!('eyeClean' in data) || data.eyeClean is bool) &&
+        (!('rapPct' in data) || data.rapPct is number) &&
+        (!('cashPct' in data) || data.cashPct is number) &&
+        (!('rapListPrice' in data) || data.rapListPrice is number) &&
+        (!('pricePerCarat' in data) || data.pricePerCarat is number) &&
+        data.totalPrice is number && data.totalPrice >= 0 &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 500)) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500)) &&
+        (!('certUrl' in data) || (data.certUrl is string && data.certUrl.size() <= 500)) &&
+        (!('badgeTag' in data) || (data.badgeTag is string && data.badgeTag.size() <= 80)) &&
+        data.visibility == 'catalog' &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGemstoneItem(data) {
+      return data.keys().hasAll([
+          'id', 'stockId', 'variety', 'carat', 'status',
+          'totalPrice', 'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'stockId', 'variety', 'carat', 'colorTone', 'origin',
+          'treatment', 'cutShape', 'measurements', 'transparency', 'lab',
+          'certNumber', 'status', 'location', 'pricePerCarat', 'totalPrice',
+          'image', 'videoUrl', 'certUrl', 'badgeTag',
+          'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.stockId is string && data.stockId.size() > 0 && data.stockId.size() <= 80 &&
+        data.variety is string && data.variety.size() <= 80 &&
+        data.carat is number && data.carat >= 0 &&
+        (!('colorTone' in data) || (data.colorTone is string && data.colorTone.size() <= 80)) &&
+        (!('origin' in data) || (data.origin is string && data.origin.size() <= 80)) &&
+        (!('treatment' in data) || (data.treatment is string && data.treatment.size() <= 80)) &&
+        (!('cutShape' in data) || (data.cutShape is string && data.cutShape.size() <= 80)) &&
+        (!('measurements' in data) || (data.measurements is string && data.measurements.size() <= 100)) &&
+        (!('transparency' in data) || (data.transparency is string && data.transparency.size() <= 60)) &&
+        (!('lab' in data) || (data.lab is string && data.lab.size() <= 40)) &&
+        (!('certNumber' in data) || (data.certNumber is string && data.certNumber.size() <= 80)) &&
+        data.status in ['Available', 'Memo'] &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 80)) &&
+        (!('pricePerCarat' in data) || data.pricePerCarat is number) &&
+        data.totalPrice is number && data.totalPrice >= 0 &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 500)) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500)) &&
+        (!('certUrl' in data) || (data.certUrl is string && data.certUrl.size() <= 500)) &&
+        (!('badgeTag' in data) || (data.badgeTag is string && data.badgeTag.size() <= 80)) &&
+        data.visibility == 'catalog' &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidJewelleryItem(data) {
+      return data.keys().hasAll([
+          'id', 'stockId', 'category', 'title', 'status',
+          'totalPrice', 'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'stockId', 'category', 'origin', 'title', 'metal', 'settingStyle',
+          'totalCarat', 'centerStone', 'sideStones', 'grossWeight', 'sizing',
+          'hallmarkLab', 'certNumber', 'status', 'location', 'availabilityLabel',
+          'totalPrice', 'image', 'videoUrl', 'certUrl', 'badgeTag',
+          'visibility', 'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.stockId is string && data.stockId.size() > 0 && data.stockId.size() <= 80 &&
+        data.category is string && data.category.size() <= 80 &&
+        (!('origin' in data) || data.origin in ['Natural', 'Lab-Grown']) &&
+        data.title is string && data.title.size() <= 200 &&
+        (!('metal' in data) || (data.metal is string && data.metal.size() <= 80)) &&
+        (!('settingStyle' in data) || (data.settingStyle is string && data.settingStyle.size() <= 80)) &&
+        (!('totalCarat' in data) || data.totalCarat is number) &&
+        (!('centerStone' in data) || (data.centerStone is string && data.centerStone.size() <= 160)) &&
+        (!('sideStones' in data) || (data.sideStones is string && data.sideStones.size() <= 160)) &&
+        (!('grossWeight' in data) || (data.grossWeight is string && data.grossWeight.size() <= 60)) &&
+        (!('sizing' in data) || (data.sizing is string && data.sizing.size() <= 60)) &&
+        (!('hallmarkLab' in data) || (data.hallmarkLab is string && data.hallmarkLab.size() <= 60)) &&
+        (!('certNumber' in data) || (data.certNumber is string && data.certNumber.size() <= 80)) &&
+        data.status in ['Available', 'Memo'] &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 80)) &&
+        (!('availabilityLabel' in data) || (data.availabilityLabel is string && data.availabilityLabel.size() <= 120)) &&
+        data.totalPrice is number && data.totalPrice >= 0 &&
+        (!('image' in data) || (data.image is string && data.image.size() <= 500)) &&
+        (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500)) &&
+        (!('certUrl' in data) || (data.certUrl is string && data.certUrl.size() <= 500)) &&
+        (!('badgeTag' in data) || (data.badgeTag is string && data.badgeTag.size() <= 80)) &&
+        data.visibility == 'catalog' &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppConfigDoc(data) {
+      return data.keys().hasAll(['id', 'visibility', 'payload', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'visibility', 'payload', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.visibility == 'catalog' &&
+        data.payload is map && data.payload.keys().size() <= 40 &&
+        isValidId(data.ownerUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTradeRecordDoc(data) {
+      return data.keys().hasAll(['id', 'payload', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'status', 'payload', 'ownerUid', 'ownerEmail', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        (!('status' in data) || (data.status is string && data.status.size() <= 60)) &&
+        data.payload is map && data.payload.keys().size() <= 80 &&
+        isValidId(data.ownerUid) &&
+        (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 160)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserWorkspace(data) {
+      return data.keys().hasAll(['ownerUid', 'watchlistIds', 'bagIds', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerUid', 'watchlistIds', 'bagIds', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerUid) &&
+        data.watchlistIds is list && data.watchlistIds.size() <= 500 &&
+        (data.watchlistIds.size() == 0 || data.watchlistIds[0] is string) &&
+        data.bagIds is list && data.bagIds.size() <= 200 &&
+        (data.bagIds.size() == 0 || data.bagIds[0] is string) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Connection test probe
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Admins collection (bootstrapped admin manages)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isVerifiedUser() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == uid && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isAdmin() && isValidAdminRecord(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Registered users (PII isolated to owner & admin)
+    match /users/{userDocId} {
+      allow get: if isValidId(userDocId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          existing().ownerUid == request.auth.uid ||
+          ('ownerEmail' in existing() &&
+            existing().ownerEmail is string &&
+            request.auth.token.email is string &&
+            existing().ownerEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(userDocId) && isVerifiedUser() && isValidRegisteredUser(incoming()) &&
+        incoming().id == userDocId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().ownerUid == request.auth.uid &&
+            'ownerEmail' in incoming() &&
+            request.auth.token.email is string &&
+            incoming().ownerEmail == request.auth.token.email &&
+            incoming().role in ['buyer', 'supplier'] &&
+            incoming().approved == false &&
+            (!('blocked' in incoming()) || incoming().blocked == false)
+          )
+        );
+      allow update: if isValidId(userDocId) && isVerifiedUser() && isValidRegisteredUser(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().role == existing().role &&
+            incoming().approved == existing().approved &&
+            (!('blocked' in incoming()) || ('blocked' in existing() && incoming().blocked == existing().blocked)) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'companyName', 'phone', 'country', 'address',
+              'password', 'docExpiries', 'docFiles', 'ownerUid', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userDocId) && isAdmin();
+    }
+
+    // Shared catalog collections (non-PII)
+    match /diamonds/{diamondId} {
+      allow get: if isValidId(diamondId) && isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow list: if isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow create: if isValidId(diamondId) && isAdmin() && isValidDiamondItem(incoming()) &&
+        incoming().id == diamondId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(diamondId) && isAdmin() && isValidDiamondItem(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(diamondId) && isAdmin();
+    }
+
+    match /gemstones/{gemId} {
+      allow get: if isValidId(gemId) && isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow list: if isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow create: if isValidId(gemId) && isAdmin() && isValidGemstoneItem(incoming()) &&
+        incoming().id == gemId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(gemId) && isAdmin() && isValidGemstoneItem(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(gemId) && isAdmin();
+    }
+
+    match /jewellery/{jewelleryId} {
+      allow get: if isValidId(jewelleryId) && isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow list: if isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow create: if isValidId(jewelleryId) && isAdmin() && isValidJewelleryItem(incoming()) &&
+        incoming().id == jewelleryId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(jewelleryId) && isAdmin() && isValidJewelleryItem(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(jewelleryId) && isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow list: if isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow create: if isValidId(configId) && isAdmin() && isValidAppConfigDoc(incoming()) &&
+        incoming().id == configId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidAppConfigDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    match /supplier_feeds/{feedId} {
+      allow get: if isValidId(feedId) && isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow list: if isVerifiedUser() && (isAdmin() || existing().visibility == 'catalog');
+      allow create: if isValidId(feedId) && isAdmin() && isValidAppConfigDoc(incoming()) &&
+        incoming().id == feedId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(feedId) && isAdmin() && isValidAppConfigDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(feedId) && isAdmin();
+    }
+
+    // KYC Applicants
+    match /kyc_applicants/{applicantId} {
+      allow get: if isValidId(applicantId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(applicantId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == applicantId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            incoming().ownerUid == request.auth.uid &&
+            incoming().status == 'Pending'
+          )
+        );
+      allow update: if isValidId(applicantId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(applicantId) && isAdmin();
+    }
+
+    // Holds, Memos, Offers, Orders, Chat (owner & admin scoped with terminal locks)
+    match /holds/{holdId} {
+      allow get: if isValidId(holdId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(holdId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == holdId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isValidId(holdId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().ownerUid == existing().ownerUid &&
+            (!('status' in existing()) || !(existing().status in ['Approved', 'Declined'])) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(holdId) && (isAdmin() || isDocOwner());
+    }
+
+    match /memos/{memoId} {
+      allow get: if isValidId(memoId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(memoId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == memoId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().status == 'Requested'));
+      allow update: if isValidId(memoId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().ownerUid == existing().ownerUid &&
+            (!('status' in existing()) || !(existing().status in ['Confirmed Purchase', 'Returned', 'Declined'])) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(memoId) && (isAdmin() || isDocOwner());
+    }
+
+    match /offers/{offerId} {
+      allow get: if isValidId(offerId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(offerId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == offerId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().status == 'Pending Review'));
+      allow update: if isValidId(offerId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().ownerUid == existing().ownerUid &&
+            (!('status' in existing()) || !(existing().status in ['Accepted', 'Declined', 'Withdrawn'])) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(offerId) && (isAdmin() || isDocOwner());
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(orderId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == orderId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().status == 'Processing'));
+      allow update: if isValidId(orderId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /chat_messages/{msgId} {
+      allow get: if isValidId(msgId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(msgId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == msgId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isValidId(msgId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(msgId) && isAdmin();
+    }
+
+    // Markups & Permissions
+    match /client_markups/{ruleId} {
+      allow get: if isValidId(ruleId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          existing().ownerUid == request.auth.uid ||
+          ('ownerEmail' in existing() &&
+            existing().ownerEmail is string &&
+            request.auth.token.email is string &&
+            existing().ownerEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(ruleId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == ruleId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    match /customer_permissions/{permId} {
+      allow get: if isValidId(permId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          existing().ownerUid == request.auth.uid ||
+          ('ownerEmail' in existing() &&
+            existing().ownerEmail is string &&
+            request.auth.token.email is string &&
+            existing().ownerEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(permId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == permId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(permId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(permId) && isAdmin();
+    }
+
+    match /supplier_permissions/{permId} {
+      allow get: if isValidId(permId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (
+        isVerifiedUser() && (
+          existing().ownerUid == request.auth.uid ||
+          ('ownerEmail' in existing() &&
+            existing().ownerEmail is string &&
+            request.auth.token.email is string &&
+            existing().ownerEmail == request.auth.token.email)
+        )
+      );
+      allow create: if isValidId(permId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == permId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(permId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(permId) && isAdmin();
+    }
+
+    match /supplier_requests/{reqId} {
+      allow get: if isValidId(reqId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(reqId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == reqId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().ownerUid == request.auth.uid && incoming().status == 'Pending'));
+      allow update: if isValidId(reqId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    match /supplier_stock/{itemId} {
+      allow get: if isValidId(itemId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(itemId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == itemId && incoming().createdAt == request.time && incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().ownerUid == request.auth.uid);
+      allow update: if isValidId(itemId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(itemId) && (isAdmin() || isDocOwner());
+    }
+
+    match /supplier_transactions/{txId} {
+      allow get: if isValidId(txId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(txId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == txId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(txId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /supplier_invoices/{invId} {
+      allow get: if isValidId(invId) && (isAdmin() || isDocOwner());
+      allow list: if isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid);
+      allow create: if isValidId(invId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == invId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(invId) && isVerifiedUser() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isDocOwner() &&
+            incoming().ownerUid == existing().ownerUid &&
+            (!('status' in existing()) || existing().status != 'Approved & Paid') &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(invId) && isAdmin();
+    }
+
+    // Admin-only internal operations collections
+    match /supplier_markups/{ruleId} {
+      allow get: if isValidId(ruleId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(ruleId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == ruleId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(ruleId) && isAdmin();
+    }
+
+    match /stock_batches/{batchId} {
+      allow get: if isValidId(batchId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(batchId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == batchId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(batchId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(batchId) && isAdmin();
+    }
+
+    match /admin_master_stock/{rowId} {
+      allow get: if isValidId(rowId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(rowId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == rowId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isValidId(rowId) && isAdmin() && isValidTradeRecordDoc(incoming()) &&
+        incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isValidId(rowId) && isAdmin();
+    }
+
+    // Per-user workspace (watchlist & bag)
+    match /user_workspaces/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin()) &&
+        isValidUserWorkspace(incoming()) &&
+        incoming().ownerUid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin()) &&
+        isValidUserWorkspace(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && (request.auth.uid == uid || isAdmin());
+    }
+  }
+}

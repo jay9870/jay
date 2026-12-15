@@ -74,6 +74,7 @@ const GemstoneDetailContent: React.FC<{ gem: GemstoneItem }> = ({ gem }) => {
     applyBuyerPrice,
     removeStockItem,
     activeBuyerFeedPermission,
+    adminMasterStock,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
@@ -172,6 +173,19 @@ const GemstoneDetailContent: React.FC<{ gem: GemstoneItem }> = ({ gem }) => {
             <span className="font-label text-label-sm text-light-primary">
               {gem.status} · {!isBuyer || perm.showLocation ? gem.location : 'Trade Vault'}
             </span>
+            {isAdmin && (() => {
+              const master = adminMasterStock.find(
+                (m) => m.stockId.trim().toLowerCase() === gem.stockId.trim().toLowerCase()
+              );
+              const memoDisplay = master?.memoName || memo?.memoName;
+              const custDisplay = master?.customerName || memo?.customerName;
+              if (!memoDisplay && !custDisplay) return null;
+              return (
+                <span className="font-mono text-[10px] text-light-on-surface-variant truncate">
+                  {[memoDisplay ? `Memo: ${memoDisplay}` : '', custDisplay || ''].filter(Boolean).join(' · ')}
+                </span>
+              );
+            })()}
           </div>
         </div>
         <div className="flex items-center gap-gutter-sm">

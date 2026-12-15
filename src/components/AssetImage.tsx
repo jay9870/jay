@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface AssetImageProps {
   src: string;
@@ -8,6 +8,10 @@ interface AssetImageProps {
 
 export const AssetImage: React.FC<AssetImageProps> = ({ src, alt, className = '' }) => {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (failed || !src) {
     return (

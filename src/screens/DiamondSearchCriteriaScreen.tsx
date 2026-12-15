@@ -34,8 +34,8 @@ const FINISH_PRESETS = ['3X', 'EX-', 'VG+', 'VG-'];
 const GRADE_OPTIONS = ['EX', 'VG', 'GD', 'FR', 'PR'];
 const FLUOR_INTENSITY = ['None', 'Faint', 'Medium', 'Strong', 'Very Strong'];
 const FLUOR_COLOR = ['Blue', 'Yellow', 'White', 'Orange', 'Green'];
-const MILKY_OPTIONS = ['None', 'Light', 'Medium', 'Heavy'];
-const SHADE_CONTAINS = ['None', 'Yellow', 'Brown', 'Faint Brown', 'Green', 'Milky'];
+const MILKY_OPTIONS = ['None', 'Faint', 'Light', 'Medium', 'Heavy'];
+const SHADE_CONTAINS = ['None', 'Yellow', 'Brown', 'Faint Brown', 'Green', 'Gray', 'Pink', 'Blue', 'Mixed'];
 const LABS = ['GIA', 'GIA DOR', 'HRD', 'IGI', 'AGS', 'CGL', 'IDL', 'SGL', 'IDT', 'Other'];
 const GIRDLES = [
   'Extr. Thin', 'Very Thin', 'Thin', 'Slightly Thin', 'Medium',
@@ -752,7 +752,12 @@ export const DiamondSearchCriteriaScreen: React.FC = () => {
         {/* Shade & No BGM */}
         <section aria-label="Shade and BGM" className="flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-title text-title-md text-light-on-surface">Shade &amp; BGM</h2>
+            <div className="flex flex-col">
+              <h2 className="font-title text-title-md text-light-on-surface">Shade, Milky &amp; BGM</h2>
+              <span className="font-body text-[11px] text-light-on-surface-variant">
+                Shade: None + Milky: None = Auto No BGM
+              </span>
+            </div>
             <label className="inline-flex items-center gap-2 cursor-pointer">
               <span className="font-label text-label-sm text-light-primary">No BGM</span>
               <input
@@ -767,7 +772,7 @@ export const DiamondSearchCriteriaScreen: React.FC = () => {
                     ...p,
                     noBgm: checked,
                     milky: checked ? ['None'] : [],
-                    shadeContains: checked ? ['Brown', 'Green'] : [],
+                    shadeContains: checked ? ['None'] : [],
                   }));
                 }}
                 className="sr-only peer"
@@ -783,10 +788,20 @@ export const DiamondSearchCriteriaScreen: React.FC = () => {
                   key={m}
                   type="button"
                   onClick={() =>
-                    setDiamondCriteria((p) => ({
-                      ...p,
-                      milky: toggleInList(p.milky, m),
-                    }))
+                    setDiamondCriteria((p) => {
+                      const nextMilky = toggleInList(p.milky, m);
+                      const isBothNone =
+                        nextMilky.length === 1 &&
+                        nextMilky[0] === 'None' &&
+                        p.shadeContains.length === 1 &&
+                        p.shadeContains[0] === 'None';
+                      const hasNonNoneMilky = nextMilky.some((v) => v !== 'None');
+                      return {
+                        ...p,
+                        milky: nextMilky,
+                        noBgm: isBothNone ? true : hasNonNoneMilky ? false : p.noBgm && nextMilky.includes('None'),
+                      };
+                    })
                   }
                   className={pillClass(diamondCriteria.milky.includes(m))}
                 >
@@ -798,7 +813,7 @@ export const DiamondSearchCriteriaScreen: React.FC = () => {
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="font-label text-label-sm text-light-on-surface-variant">
-                Shade Filter ({shadeContainsOnly ? 'Contains' : diamondCriteria.noBgm ? 'Exclude BGM' : 'Any'})
+                Shade Filter ({shadeContainsOnly ? 'Contains' : diamondCriteria.noBgm ? 'No BGM (None)' : 'Any'})
               </span>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -817,10 +832,20 @@ export const DiamondSearchCriteriaScreen: React.FC = () => {
                   key={shade}
                   type="button"
                   onClick={() =>
-                    setDiamondCriteria((p) => ({
-                      ...p,
-                      shadeContains: toggleInList(p.shadeContains, shade),
-                    }))
+                    setDiamondCriteria((p) => {
+                      const nextShade = toggleInList(p.shadeContains, shade);
+                      const isBothNone =
+                        nextShade.length === 1 &&
+                        nextShade[0] === 'None' &&
+                        p.milky.length === 1 &&
+                        p.milky[0] === 'None';
+                      const hasNonNoneShade = nextShade.some((v) => v !== 'None');
+                      return {
+                        ...p,
+                        shadeContains: nextShade,
+                        noBgm: isBothNone ? true : hasNonNoneShade ? false : p.noBgm && nextShade.includes('None'),
+                      };
+                    })
                   }
                   className={pillClass(diamondCriteria.shadeContains.includes(shade))}
                 >

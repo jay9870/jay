@@ -44,6 +44,7 @@ export interface DiamondItem {
   symmetry: string;
   fluorescence: string;
   shade: string;
+  milky?: string;
   bgm: boolean;
   lab: string;
   certNumber: string;
@@ -116,6 +117,8 @@ export interface JewelleryItem {
   availabilityLabel: string;
   totalPrice: number;
   image: string;
+  image2?: string;
+  image3?: string;
   videoUrl?: string;
   certUrl?: string;
   badgeTag?: string;
@@ -222,6 +225,8 @@ export interface MemoRecord {
     | 'Confirmed Purchase';
   dueLabel: string;
   courierLabel: string;
+  memoName?: string;
+  customerName?: string;
 }
 
 export interface OfferRecord {
@@ -457,6 +462,7 @@ export interface SupplierStockItem {
   symmetry?: string;
   fluorescence?: string;
   shade?: string;
+  milky?: string;
   bgm?: boolean;
   measurements?: string;
   depthPct?: number;
@@ -472,6 +478,8 @@ export interface SupplierStockItem {
   openInclusion?: string;
   eyeClean?: boolean;
   image?: string;
+  image2?: string;
+  image3?: string;
   videoUrl?: string;
   certUrl?: string;
   badgeTag?: string;
@@ -521,6 +529,8 @@ export interface AdminMasterStockRow {
   title: string;
   onMemo: boolean;
   memoLabel: string;
+  memoName?: string;
+  customerName?: string;
   statusBadge: string;
 }
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/inventory';
 import { AssetImage } from './AssetImage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AppHeaderProps {
   subtitle?: string;
@@ -38,6 +39,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </button>
       </div>
       <div className="flex items-center gap-gutter-sm shrink-0">
+        <PWAInstallButton compact allowDesktopGuide />
         <button
           type="button"
           onClick={() => setChatOpen(true)}

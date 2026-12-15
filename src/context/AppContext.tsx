@@ -68,6 +68,29 @@ import {
   parseRapaportFile,
 } from '../utils/rapaportParser';
 import { extractFancyParts, resolveFancyDiamondColor } from '../utils/fancyColor';
+import { resolveDiamondShadeMilkyBgm } from '../utils/bgm';
+import {
+  broadcastPcSpaceUpdate,
+  buildPcBackupBlob,
+  getPcStorageStats,
+  getSavedPcFolderHandle,
+  isPcFolderPickerSupported,
+  loadAllPcKeys,
+  loadPcKeys,
+  parsePcBackupFile,
+  PC_DATA_KEYS,
+  PcDirectoryHandle,
+  PcStorageStats,
+  pickPcFolderHandle,
+  readPcFolderSnapshot,
+  readSyncFallback,
+  requestPersistentPcStorage,
+  savePcFolderHandle,
+  savePcKey,
+  subscribePcSpaceUpdates,
+  writePcFolderSnapshot,
+} from '../services/pcSpaceStorage';
+import { useFirestoreCloudSync } from '../hooks/useFirestoreCloudSync';
 
 export const DEFAULT_DIAMOND_CRITERIA: DiamondSearchCriteria = {
   origin: 'Natural',
@@ -134,7 +157,7 @@ export const DEFAULT_CUSTOMER_FEED_PERMISSION_FIELDS: Omit<
 > = {
   allowOwnStock: true,
   allowSupplierStock: true,
-  allowedFeedIds: ['feed-niv', 'feed-ant', 'feed-mum', 'feed-sur'],
+  allowedFeedIds: [],
   allowNaturalDiamonds: true,
   allowLabGrownDiamonds: true,
   allowGems: true,
@@ -204,10 +227,14 @@ export interface SingleStockLotInput {
   spec: string;
   basePrice: number;
   imageLink?: string;
+  imageLink2?: string;
+  imageLink3?: string;
   videoLink?: string;
   certLink?: string;
   location?: string;
   status?: 'Available' | 'Memo';
+  memoName?: string;
+  customerName?: string;
   lab?: string;
   measurements?: string;
   badgeTag?: string;
@@ -225,6 +252,7 @@ export interface SingleStockLotInput {
   symmetry?: string;
   fluorescence?: string;
   shade?: string;
+  milky?: string;
   bgm?: boolean;
   depthPct?: number;
   tablePct?: number;
@@ -269,6 +297,24 @@ interface AppContextValue {
   goBack: (fallback?: ScreenId) => void;
   userRole: 'buyer' | 'admin' | 'supplier' | null;
   currentUserId: string | null;
+  pcSavedAt: string | null;
+  pcStorageStats: PcStorageStats;
+  pcFolderSupported: boolean;
+  linkedPcFolderName: string | null;
+  linkPcFolder: () => Promise<{ ok: boolean; error?: string }>;
+  loadFromPcFolder: () => Promise<{ ok: boolean; error?: string }>;
+  unlinkPcFolder: () => Promise<void>;
+  exportPcBackup: () => void;
+  importPcBackup: (file: File) => Promise<{ ok: boolean; error?: string; restoredCount?: number }>;
+  refreshPcStorageStats: () => Promise<void>;
+  multiLinkSyncEnabled: boolean;
+  cloudSyncActive: boolean;
+  cloudSyncing: boolean;
+  lastCloudSyncedAt: string | null;
+  cloudSyncErrorMsg: string | null;
+  firebaseUserEmail: string | null;
+  toggleMultiLinkSync: (enable?: boolean) => Promise<{ ok: boolean; error?: string }>;
+  forceCloudSyncNow: () => Promise<boolean>;
   signIn: (
     userId: string,
     password: string
@@ -394,8 +440,30 @@ interface AppContextValue {
   ) => void;
   approveSupplierPayout: (invoiceId: string) => void;
   adminMasterStock: AdminMasterStockRow[];
-  toggleAdminMasterMemo: (rowId: string) => void;
-  addAllAdminMasterMemo: () => void;
+  toggleAdminMasterMemo: (
+    rowId: string,
+    opts?: { memoName?: string; customerName?: string }
+  ) => void;
+  updateAdminMasterMemo: (
+    rowId: string,
+    update: { onMemo: boolean; memoName?: string; customerName?: string }
+  ) => void;
+  addAllAdminMasterMemo: (opts?: { memoName?: string; customerName?: string }) => void;
+  exportAdminStockCsv: (
+    filter?: 'all' | 'diamonds' | 'gems' | 'jewellery' | 'own' | 'supplier' | 'memo'
+  ) => void;
+  updateJewelleryItemMedia: (
+    jewelleryId: string,
+    patch: {
+      image?: string;
+      image2?: string;
+      image3?: string;
+      videoUrl?: string;
+      certUrl?: string;
+      certNumber?: string;
+      hallmarkLab?: string;
+    }
+  ) => boolean;
   removeAdminMasterStockRow: (rowId: string) => boolean;
   removeStockItem: (params: {
     category?: 'diamonds' | 'gems' | 'jewellery';
@@ -573,137 +641,60 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const INITIAL_HOLDS: ActiveHold[] = [
-  {
-    itemId: 'DDEAL-84519',
-    category: 'diamond',
-    stockId: 'DDEAL-84519',
-    title: '1.72 ct Pear E VVS2',
-    subtitle: 'GIA #6489120411 · Hong Kong',
-    location: 'Hong Kong',
-    totalPrice: 13932,
-    duration: '1 day',
-    expiresLabel: 'Expires 14h 20m',
-    createdAt: Date.now(),
-    status: 'Pending Review',
-  },
-  {
-    itemId: 'DDEAL-G3085',
-    category: 'gem',
-    stockId: 'DDEAL-G3085',
-    title: '3.40 ct Sapphire · Royal Blue',
-    subtitle: 'GIA #6428910034 · Mumbai',
-    location: 'Mumbai',
-    totalPrice: 19720,
-    duration: '1 day',
-    expiresLabel: 'Expires 22h 05m',
-    createdAt: Date.now(),
-    status: 'Approved',
-  },
-];
+const INITIAL_HOLDS: ActiveHold[] = [];
 
-const INITIAL_CHAT: ChatMessage[] = [
-  {
-    id: 'msg-1',
-    sender: 'admin',
-    senderLabel: 'Admin Desk',
-    text: 'Hello! Need pricing, GIA verification, or a hold request? Message our trade admin directly.',
-    timestamp: 'Just now',
-  },
-];
+const INITIAL_CHAT: ChatMessage[] = [];
 
 const INITIAL_KYC_APPLICANTS: KycApplicantRecord[] = [];
 
 const INITIAL_MARKUP_CLIENTS: ClientMarkupRule[] = [];
 
-const INITIAL_SUPPLIER_MARKUPS: SupplierMarkupRule[] = [
-  {
-    id: 'sm-niv',
-    feedId: 'feed-niv',
-    supplierCode: 'FEED-NIV-01',
-    name: 'Nivoda Direct Feed',
-    region: 'Global',
-    diamonds: 0.0,
-    gems: 0.0,
-    jewellery: 0.0,
-    active: true,
-  },
-  {
-    id: 'sm-ant',
-    feedId: 'feed-ant',
-    supplierCode: 'SUP-ANT-04',
-    name: 'Antwerp Cutters Syndicate',
-    region: 'Belgium',
-    diamonds: 1.5,
-    gems: 2.0,
-    jewellery: 2.5,
-    active: true,
-  },
-  {
-    id: 'sm-mum',
-    feedId: 'feed-mum',
-    supplierCode: 'SUP-MUM-02',
-    name: 'Mumbai Sightholder Vault',
-    region: 'India',
-    diamonds: 1.0,
-    gems: 1.5,
-    jewellery: 2.0,
-    active: true,
-  },
-  {
-    id: 'sm-sur',
-    feedId: 'feed-sur',
-    supplierCode: 'SUP-SUR-07',
-    name: 'Surat Melee & Fancy',
-    region: 'India',
-    diamonds: 2.0,
-    gems: 2.5,
-    jewellery: 3.0,
-    active: false,
-  },
-];
+const INITIAL_SUPPLIER_MARKUPS: SupplierMarkupRule[] = [];
 
-const INITIAL_SUPPLIER_UPLOAD_REQUESTS: SupplierUploadRequest[] = [
-  {
-    id: 'sup-req-1',
-    supplierKey: 'sup-mum-02',
-    supplierName: 'Mehta Sightholders',
-    supplierCode: 'SUP-MUM-02',
-    requestedNaturalDiamonds: true,
-    requestedLabGrownDiamonds: true,
-    requestedGems: true,
-    requestedJewellery: true,
-    note: 'Requesting permission to upload Burmese Rubies, Emeralds & Certified Jewellery alongside diamonds.',
-    status: 'Pending',
-    createdAtLabel: 'Today · 10:15 AM',
-  },
-];
+const INITIAL_SUPPLIER_UPLOAD_REQUESTS: SupplierUploadRequest[] = [];
 
-const INITIAL_STOCK_BATCHES: StockBatchRecord[] = [
-  {
-    id: 'BATCH-2409',
-    category: 'Diamonds',
-    summary: '48 Natural Round Lots',
-    timeLabel: '14m ago',
-    status: 'Live',
-  },
-  {
-    id: 'BATCH-2408',
-    category: 'Gems',
-    summary: '12 Burmese Ruby Lots',
-    timeLabel: '2h ago',
-    status: 'Live',
-  },
-  {
-    id: 'BATCH-2407',
-    category: 'Jewellery',
-    summary: '9 Tennis Bracelets',
-    timeLabel: 'Yesterday',
-    status: 'Live',
-  },
-];
+const INITIAL_STOCK_BATCHES: StockBatchRecord[] = [];
+
+function ensureCleanAdminOnlyStorage() {
+  try {
+    if (localStorage.getItem('ddeal_clean_admin_only_v2')) return;
+    let keptAdmins = DEFAULT_REGISTERED_USERS;
+    const savedUsers = localStorage.getItem('ddeal_registered_users');
+    if (savedUsers) {
+      const parsed = JSON.parse(savedUsers);
+      if (Array.isArray(parsed)) {
+        const adminOnly = parsed.filter(
+          (u: RegisteredUser) =>
+            u.role === 'admin' || String(u.userId || '').trim().toLowerCase() === 'admin'
+        );
+        if (adminOnly.length > 0) keptAdmins = adminOnly;
+      }
+    }
+    localStorage.setItem('ddeal_registered_users', JSON.stringify(keptAdmins));
+    localStorage.setItem('ddeal_diamonds_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_gemstones_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_jewellery_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_kyc_applicants', JSON.stringify([]));
+    localStorage.setItem('ddeal_markup_clients', JSON.stringify([]));
+    localStorage.setItem('ddeal_supplier_markups_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_stock_batches_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_supplier_feeds_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_supplier_upload_requests_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_supplier_stock_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_admin_master_stock_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_customer_feed_permissions_v1', JSON.stringify({}));
+    localStorage.setItem('ddeal_supplier_upload_permissions_v1', JSON.stringify({}));
+    localStorage.setItem('ddeal_blocked_user_ids_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_removed_user_ids_v1', JSON.stringify([]));
+    localStorage.setItem('ddeal_only_admin_userid_v1', '1');
+    localStorage.setItem('ddeal_clean_admin_only_v2', '1');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  ensureCleanAdminOnlyStorage();
   const [screen, setScreen] = useState<ScreenId>('sign-in');
   const [history, setHistory] = useState<ScreenId[]>(['sign-in']);
   const [userRole, setUserRole] = useState<'buyer' | 'admin' | 'supplier' | null>(null);
@@ -819,7 +810,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return I18N_DICTIONARY[language]?.[text] || text;
   };
 
-  const [currency, setCurrency] = useState<CurrencyCode>('USD');
+  const [currency, setCurrency] = useState<CurrencyCode>(() =>
+    readSyncFallback<CurrencyCode>('ddeal_currency_v1', 'USD')
+  );
 
   const [diamonds, setDiamonds] = useState<DiamondItem[]>(() => {
     try {
@@ -942,7 +935,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const saved = localStorage.getItem('ddeal_supplier_markups_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -980,33 +973,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [stockBatches]);
 
-  const [selectedDiamondId, setSelectedDiamondId] = useState<string>('KGK-88421');
-  const [selectedGemId, setSelectedGemId] = useState<string>('DDEAL-G1042');
-  const [selectedJewelleryId, setSelectedJewelleryId] = useState<string>('DDEAL-J5012');
+  const [selectedDiamondId, setSelectedDiamondId] = useState<string>('');
+  const [selectedGemId, setSelectedGemId] = useState<string>('');
+  const [selectedJewelleryId, setSelectedJewelleryId] = useState<string>('');
 
   const [diamondCriteria, setDiamondCriteria] = useState<DiamondSearchCriteria>(DEFAULT_DIAMOND_CRITERIA);
   const [gemCriteria, setGemCriteria] = useState<GemSearchCriteria>(DEFAULT_GEM_CRITERIA);
   const [jewelleryCriteria, setJewelleryCriteria] = useState<JewellerySearchCriteria>(DEFAULT_JEWELLERY_CRITERIA);
 
-  const [watchlistIds, setWatchlistIds] = useState<string[]>(['KGK-91044', 'DDEAL-G2190', 'DDEAL-J5188']);
-  const [activeHolds, setActiveHolds] = useState<ActiveHold[]>(INITIAL_HOLDS);
+  const [watchlistIds, setWatchlistIds] = useState<string[]>(() =>
+    readSyncFallback<string[]>('ddeal_watchlist_ids_v1', [])
+  );
+  const [activeHolds, setActiveHolds] = useState<ActiveHold[]>(() =>
+    readSyncFallback<ActiveHold[]>('ddeal_active_holds_v1', INITIAL_HOLDS)
+  );
   const [holdTarget, setHoldTarget] = useState<HoldTarget | null>(null);
-  const [memos, setMemos] = useState<MemoRecord[]>(INITIAL_MEMOS);
-  const [offers, setOffers] = useState<OfferRecord[]>(INITIAL_OFFERS);
-  const [orders, setOrders] = useState<OrderRecord[]>(INITIAL_ORDERS);
-  const [bagIds, setBagIds] = useState<string[]>(['KGK-65118']);
+  const [memos, setMemos] = useState<MemoRecord[]>(() =>
+    readSyncFallback<MemoRecord[]>('ddeal_memos_v1', INITIAL_MEMOS)
+  );
+  const [offers, setOffers] = useState<OfferRecord[]>(() =>
+    readSyncFallback<OfferRecord[]>('ddeal_offers_v1', INITIAL_OFFERS)
+  );
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    readSyncFallback<OrderRecord[]>('ddeal_orders_v1', INITIAL_ORDERS)
+  );
+  const [bagIds, setBagIds] = useState<string[]>(() =>
+    readSyncFallback<string[]>('ddeal_bag_ids_v1', [])
+  );
   const [profile, setProfile] = useState<UserProfile>(INITIAL_PROFILE);
-  const [kycDocs, setKycDocs] = useState<KycDocument[]>(INITIAL_KYC_DOCS);
-  const [supplierKycDocs, setSupplierKycDocs] = useState<KycDocument[]>(INITIAL_SUPPLIER_KYC_DOCS);
-  const [blindMode, setBlindMode] = useState<boolean>(true);
-  const [adminMediationOnly, setAdminMediationOnly] = useState<boolean>(true);
-  const [supplierUploadAccess, setSupplierUploadAccessState] = useState<'diamonds' | 'all'>('diamonds');
+  const [kycDocs, setKycDocs] = useState<KycDocument[]>(() =>
+    readSyncFallback<KycDocument[]>('ddeal_kyc_docs_v1', INITIAL_KYC_DOCS)
+  );
+  const [supplierKycDocs, setSupplierKycDocs] = useState<KycDocument[]>(() =>
+    readSyncFallback<KycDocument[]>('ddeal_supplier_kyc_docs_v1', INITIAL_SUPPLIER_KYC_DOCS)
+  );
+  const [blindMode, setBlindMode] = useState<boolean>(() =>
+    readSyncFallback<boolean>('ddeal_blind_mode_v1', true)
+  );
+  const [adminMediationOnly, setAdminMediationOnly] = useState<boolean>(() =>
+    readSyncFallback<boolean>('ddeal_admin_mediation_only_v1', true)
+  );
+  const [supplierUploadAccess, setSupplierUploadAccessState] = useState<'diamonds' | 'all'>(() =>
+    readSyncFallback<'diamonds' | 'all'>('ddeal_supplier_upload_access_v1', 'diamonds')
+  );
   const [supplierFeeds, setSupplierFeeds] = useState<SupplierFeedRecord[]>(() => {
     try {
       const saved = localStorage.getItem('ddeal_supplier_feeds_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {
       // ignore
@@ -1151,11 +1166,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [supplierStock]);
 
-  const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransactionRecord[]>(
-    INITIAL_SUPPLIER_TRANSACTIONS
+  const [supplierTransactions, setSupplierTransactions] = useState<SupplierTransactionRecord[]>(() =>
+    readSyncFallback<SupplierTransactionRecord[]>('ddeal_supplier_transactions_v1', INITIAL_SUPPLIER_TRANSACTIONS)
   );
-  const [supplierInvoices, setSupplierInvoices] = useState<SupplierInvoiceRecord[]>(
-    INITIAL_SUPPLIER_INVOICES
+  const [supplierInvoices, setSupplierInvoices] = useState<SupplierInvoiceRecord[]>(() =>
+    readSyncFallback<SupplierInvoiceRecord[]>('ddeal_supplier_invoices_v1', INITIAL_SUPPLIER_INVOICES)
   );
   const [adminMasterStock, setAdminMasterStock] = useState<AdminMasterStockRow[]>(() => {
     try {
@@ -1234,9 +1249,364 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [rapaportPearSheet]);
 
   const [chatOpen, setChatOpen] = useState(false);
-  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(INITIAL_CHAT);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>(() =>
+    readSyncFallback<ChatMessage[]>('ddeal_chat_messages_v1', INITIAL_CHAT)
+  );
   const [certPreview, setCertPreview] = useState<CertPreviewTarget | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [pcHydrated, setPcHydrated] = useState(false);
+  const [pcSavedAt, setPcSavedAt] = useState<string | null>(null);
+  const [linkedPcFolderName, setLinkedPcFolderName] = useState<string | null>(null);
+  const pcFolderHandleRef = React.useRef<PcDirectoryHandle | null>(null);
+  const suppressNextPcSaveRef = React.useRef(false);
+  const pcFolderSupported = isPcFolderPickerSupported();
+  const [multiLinkSyncEnabled, setMultiLinkSyncEnabled] = useState<boolean>(() =>
+    readSyncFallback<boolean>('ddeal_multi_link_sync_enabled_v1', false)
+  );
+  const [pcStorageStats, setPcStorageStats] = useState<PcStorageStats>({
+    usedMB: '0.0',
+    quotaMB: 'Local PC',
+    persistent: false,
+  });
+
+  const refreshPcStorageStats = async () => {
+    const stats = await getPcStorageStats();
+    setPcStorageStats(stats);
+  };
+
+  const buildCurrentPcSnapshot = (): Record<string, unknown> => ({
+    ddeal_registered_users: registeredUsers,
+    ddeal_diamonds_v1: diamonds,
+    ddeal_gemstones_v1: gemstones,
+    ddeal_jewellery_v1: jewellery,
+    ddeal_kyc_applicants: kycApplicants,
+    ddeal_markup_clients: markupClients,
+    ddeal_supplier_markups_v1: supplierMarkups,
+    ddeal_stock_batches_v1: stockBatches,
+    ddeal_supplier_feeds_v1: supplierFeeds,
+    ddeal_supplier_upload_requests_v1: supplierUploadRequests,
+    ddeal_supplier_stock_v1: supplierStock,
+    ddeal_admin_master_stock_v1: adminMasterStock,
+    ddeal_customer_feed_permissions_v1: customerFeedPermissions,
+    ddeal_supplier_upload_permissions_v1: supplierUploadPermissions,
+    ddeal_jewellery_custom_filters_v1: jewelleryCustomFilters,
+    ddeal_blocked_user_ids_v1: blockedUserIds,
+    ddeal_removed_user_ids_v1: removedUserIds,
+    ddeal_rapaport_round_v1: rapaportRoundSheet,
+    ddeal_rapaport_pear_v1: rapaportPearSheet,
+    ddeal_active_holds_v1: activeHolds,
+    ddeal_memos_v1: memos,
+    ddeal_offers_v1: offers,
+    ddeal_orders_v1: orders,
+    ddeal_chat_messages_v1: chatMessages,
+    ddeal_watchlist_ids_v1: watchlistIds,
+    ddeal_bag_ids_v1: bagIds,
+    ddeal_supplier_transactions_v1: supplierTransactions,
+    ddeal_supplier_invoices_v1: supplierInvoices,
+    ddeal_blind_mode_v1: blindMode,
+    ddeal_admin_mediation_only_v1: adminMediationOnly,
+    ddeal_supplier_upload_access_v1: supplierUploadAccess,
+    ddeal_currency_v1: currency,
+    ddeal_kyc_docs_v1: kycDocs,
+    ddeal_supplier_kyc_docs_v1: supplierKycDocs,
+  });
+
+  const applyPcSnapshot = (stored: Record<string, unknown>, persistToDb = false): number => {
+    let applied = 0;
+    const applyArr = <T,>(
+      key: string,
+      setter: React.Dispatch<React.SetStateAction<T[]>>,
+      nonEmptyOnly = false
+    ) => {
+      if (Array.isArray(stored[key]) && (!nonEmptyOnly || (stored[key] as unknown[]).length > 0)) {
+        setter(stored[key] as T[]);
+        if (persistToDb) void savePcKey(key, stored[key]);
+        applied += 1;
+      }
+    };
+
+    applyArr('ddeal_registered_users', setRegisteredUsers, true);
+    applyArr('ddeal_diamonds_v1', setDiamonds);
+    applyArr('ddeal_gemstones_v1', setGemstones);
+    applyArr('ddeal_jewellery_v1', setJewellery);
+    applyArr('ddeal_kyc_applicants', setKycApplicants);
+    applyArr('ddeal_markup_clients', setMarkupClients);
+    applyArr('ddeal_supplier_markups_v1', setSupplierMarkups);
+    applyArr('ddeal_stock_batches_v1', setStockBatches);
+    applyArr('ddeal_supplier_feeds_v1', setSupplierFeeds);
+    applyArr('ddeal_supplier_upload_requests_v1', setSupplierUploadRequests);
+    applyArr('ddeal_supplier_stock_v1', setSupplierStock);
+    applyArr('ddeal_admin_master_stock_v1', setAdminMasterStock);
+    applyArr('ddeal_blocked_user_ids_v1', setBlockedUserIds);
+    applyArr('ddeal_removed_user_ids_v1', setRemovedUserIds);
+    applyArr('ddeal_active_holds_v1', setActiveHolds);
+    applyArr('ddeal_memos_v1', setMemos);
+    applyArr('ddeal_offers_v1', setOffers);
+    applyArr('ddeal_orders_v1', setOrders);
+    applyArr('ddeal_chat_messages_v1', setChatMessages);
+    applyArr('ddeal_watchlist_ids_v1', setWatchlistIds);
+    applyArr('ddeal_bag_ids_v1', setBagIds);
+    applyArr('ddeal_supplier_transactions_v1', setSupplierTransactions);
+    applyArr('ddeal_supplier_invoices_v1', setSupplierInvoices);
+    applyArr('ddeal_kyc_docs_v1', setKycDocs);
+    applyArr('ddeal_supplier_kyc_docs_v1', setSupplierKycDocs);
+
+    if (
+      stored.ddeal_customer_feed_permissions_v1 &&
+      typeof stored.ddeal_customer_feed_permissions_v1 === 'object'
+    ) {
+      setCustomerFeedPermissions(
+        stored.ddeal_customer_feed_permissions_v1 as Record<string, CustomerFeedPermission>
+      );
+      if (persistToDb) {
+        void savePcKey('ddeal_customer_feed_permissions_v1', stored.ddeal_customer_feed_permissions_v1);
+      }
+      applied += 1;
+    }
+    if (
+      stored.ddeal_supplier_upload_permissions_v1 &&
+      typeof stored.ddeal_supplier_upload_permissions_v1 === 'object'
+    ) {
+      setSupplierUploadPermissions(
+        stored.ddeal_supplier_upload_permissions_v1 as Record<string, SupplierUploadPermission>
+      );
+      if (persistToDb) {
+        void savePcKey(
+          'ddeal_supplier_upload_permissions_v1',
+          stored.ddeal_supplier_upload_permissions_v1
+        );
+      }
+      applied += 1;
+    }
+    if (
+      stored.ddeal_jewellery_custom_filters_v1 &&
+      typeof stored.ddeal_jewellery_custom_filters_v1 === 'object'
+    ) {
+      const f = stored.ddeal_jewellery_custom_filters_v1 as Partial<JewelleryCustomFilterOptions>;
+      const cleanFilters: JewelleryCustomFilterOptions = {
+        categories: Array.isArray(f.categories) ? f.categories : [],
+        metals: Array.isArray(f.metals) ? f.metals : [],
+        styles: Array.isArray(f.styles) ? f.styles : [],
+        labs: Array.isArray(f.labs) ? f.labs : [],
+        locations: Array.isArray(f.locations) ? f.locations : [],
+      };
+      setJewelleryCustomFilters(cleanFilters);
+      if (persistToDb) void savePcKey('ddeal_jewellery_custom_filters_v1', cleanFilters);
+      applied += 1;
+    }
+    if ('ddeal_rapaport_round_v1' in stored) {
+      setRapaportRoundSheet(stored.ddeal_rapaport_round_v1 as RapaportSheetMeta | null);
+      if (persistToDb) void savePcKey('ddeal_rapaport_round_v1', stored.ddeal_rapaport_round_v1);
+      applied += 1;
+    }
+    if ('ddeal_rapaport_pear_v1' in stored) {
+      setRapaportPearSheet(stored.ddeal_rapaport_pear_v1 as RapaportSheetMeta | null);
+      if (persistToDb) void savePcKey('ddeal_rapaport_pear_v1', stored.ddeal_rapaport_pear_v1);
+      applied += 1;
+    }
+    if (typeof stored.ddeal_blind_mode_v1 === 'boolean') {
+      setBlindMode(stored.ddeal_blind_mode_v1);
+      if (persistToDb) void savePcKey('ddeal_blind_mode_v1', stored.ddeal_blind_mode_v1);
+      applied += 1;
+    }
+    if (typeof stored.ddeal_admin_mediation_only_v1 === 'boolean') {
+      setAdminMediationOnly(stored.ddeal_admin_mediation_only_v1);
+      if (persistToDb) void savePcKey('ddeal_admin_mediation_only_v1', stored.ddeal_admin_mediation_only_v1);
+      applied += 1;
+    }
+    if (
+      stored.ddeal_supplier_upload_access_v1 === 'diamonds' ||
+      stored.ddeal_supplier_upload_access_v1 === 'all'
+    ) {
+      setSupplierUploadAccessState(stored.ddeal_supplier_upload_access_v1);
+      if (persistToDb) void savePcKey('ddeal_supplier_upload_access_v1', stored.ddeal_supplier_upload_access_v1);
+      applied += 1;
+    }
+    if (typeof stored.ddeal_currency_v1 === 'string') {
+      setCurrency(stored.ddeal_currency_v1 as CurrencyCode);
+      if (persistToDb) void savePcKey('ddeal_currency_v1', stored.ddeal_currency_v1);
+      applied += 1;
+    }
+    return applied;
+  };
+
+  // Optional non-blocking cross-link live bridge (OFF by default; 100% PC Space Only unless enabled)
+  const {
+    firebaseUser,
+    cloudSyncActive,
+    cloudSyncing,
+    lastSyncedAt: lastCloudSyncedAt,
+    cloudSyncErrorMessage: cloudSyncErrorMsg,
+    clearCloudSyncError,
+    connectGoogleAccount,
+    forceSyncNow: forceCloudSyncNow,
+  } = useFirestoreCloudSync(
+    {
+      diamonds,
+      setDiamonds,
+      gemstones,
+      setGemstones,
+      jewellery,
+      setJewellery,
+      registeredUsers,
+      setRegisteredUsers,
+      kycApplicants,
+      setKycApplicants,
+      activeHolds,
+      setActiveHolds,
+      memos,
+      setMemos,
+      offers,
+      setOffers,
+      orders,
+      setOrders,
+      chatMessages,
+      setChatMessages,
+      supplierFeeds,
+      setSupplierFeeds,
+      markupClients,
+      setMarkupClients,
+      customerFeedPermissions,
+      setCustomerFeedPermissions,
+      supplierUploadPermissions,
+      setSupplierUploadPermissions,
+      supplierUploadRequests,
+      setSupplierUploadRequests,
+      supplierStock,
+      setSupplierStock,
+      supplierTransactions,
+      setSupplierTransactions,
+      supplierInvoices,
+      setSupplierInvoices,
+      supplierMarkups,
+      setSupplierMarkups,
+      stockBatches,
+      setStockBatches,
+      adminMasterStock,
+      setAdminMasterStock,
+      jewelleryCustomFilters,
+      setJewelleryCustomFilters,
+      rapaportRoundSheet,
+      setRapaportRoundSheet,
+      rapaportPearSheet,
+      setRapaportPearSheet,
+      blindMode,
+      setBlindMode,
+      adminMediationOnly,
+      setAdminMediationOnly,
+      supplierUploadAccess,
+      setSupplierUploadAccessState,
+      blockedUserIds,
+      setBlockedUserIds,
+      removedUserIds,
+      setRemovedUserIds,
+      watchlistIds,
+      setWatchlistIds,
+      bagIds,
+      setBagIds,
+    },
+    multiLinkSyncEnabled
+  );
+
+  // Hydrate full PC IndexedDB workspace & saved PC folder handle on startup
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      await requestPersistentPcStorage();
+      const [stored, savedFolder] = await Promise.all([loadAllPcKeys(), getSavedPcFolderHandle()]);
+      if (!active) return;
+
+      suppressNextPcSaveRef.current = true;
+      applyPcSnapshot(stored, false);
+      if (savedFolder) {
+        pcFolderHandleRef.current = savedFolder;
+        setLinkedPcFolderName(savedFolder.name);
+      }
+
+      setPcHydrated(true);
+      await refreshPcStorageStats();
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Instant live sync across all browser tabs & installed PC PWA windows on this PC
+  useEffect(() => {
+    const unsub = subscribePcSpaceUpdates((keys) => {
+      void (async () => {
+        const updated = await loadPcKeys(keys);
+        if (Object.keys(updated).length === 0) return;
+        suppressNextPcSaveRef.current = true;
+        applyPcSnapshot(updated, false);
+        setPcSavedAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+      })();
+    });
+    return unsub;
+  }, []);
+
+  // Save full workspace into PC IndexedDB + bounded localStorage mirror + linked PC folder + BroadcastChannel
+  useEffect(() => {
+    if (!pcHydrated) return;
+    if (suppressNextPcSaveRef.current) {
+      suppressNextPcSaveRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const snapshot = buildCurrentPcSnapshot();
+        const entries = Object.entries(snapshot);
+        await Promise.all(entries.map(([k, v]) => savePcKey(k, v)));
+        if (pcFolderHandleRef.current) {
+          await writePcFolderSnapshot(pcFolderHandleRef.current, snapshot);
+        }
+        broadcastPcSpaceUpdate(entries.map(([k]) => k));
+        setPcSavedAt(
+          new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        );
+        await refreshPcStorageStats();
+      })();
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [
+    pcHydrated,
+    registeredUsers,
+    diamonds,
+    gemstones,
+    jewellery,
+    kycApplicants,
+    markupClients,
+    supplierMarkups,
+    stockBatches,
+    supplierFeeds,
+    supplierUploadRequests,
+    supplierStock,
+    adminMasterStock,
+    customerFeedPermissions,
+    supplierUploadPermissions,
+    jewelleryCustomFilters,
+    blockedUserIds,
+    removedUserIds,
+    rapaportRoundSheet,
+    rapaportPearSheet,
+    activeHolds,
+    memos,
+    offers,
+    orders,
+    chatMessages,
+    watchlistIds,
+    bagIds,
+    supplierTransactions,
+    supplierInvoices,
+    blindMode,
+    adminMediationOnly,
+    supplierUploadAccess,
+    currency,
+    kycDocs,
+    supplierKycDocs,
+  ]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -1383,6 +1753,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return Array.from(aliases);
   };
 
+  const activateMatchedUser = (matched: RegisteredUser) => {
+    setUserRole(matched.role);
+    setCurrentUserId(matched.userId);
+    if (matched.role === 'buyer') {
+      const initials = matched.fullName
+        .split(' ')
+        .filter(Boolean)
+        .map((p) => p[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase();
+      const isCustomer = matched.accountType === 'Customer';
+      if (isCustomer) {
+        setProfile({
+          ...INITIAL_INDIVIDUAL_PROFILE,
+          tradeId: matched.userId,
+          accountType: 'Customer',
+          name: matched.fullName,
+          initials: initials || 'CB',
+          companyName: '',
+          idNumber: matched.tradeLicenseNo || INITIAL_INDIVIDUAL_PROFILE.idNumber,
+          cityCountry: matched.country || 'Dubai, UAE',
+          hubs: matched.country || 'Dubai, UAE',
+          email: matched.email,
+          phone: matched.phone,
+          gst: '',
+          pan: '',
+          bourseAddress: matched.address || matched.country || 'Dubai, UAE',
+        });
+        setKycDocs(buildBuyerKycDocs(matched, true));
+      } else {
+        setProfile({
+          ...INITIAL_PROFILE,
+          tradeId: matched.userId,
+          accountType: 'Company',
+          name: matched.fullName,
+          initials: initials || 'AK',
+          companyName: matched.companyName || INITIAL_PROFILE.companyName,
+          idNumber: undefined,
+          cityCountry: matched.country || INITIAL_PROFILE.hubs,
+          hubs: matched.country || INITIAL_PROFILE.hubs,
+          email: matched.email,
+          phone: matched.phone,
+          gst: matched.gstNo || matched.tradeLicenseNo || INITIAL_PROFILE.gst,
+          pan: matched.panNo || INITIAL_PROFILE.pan,
+          bourseAddress: matched.address || matched.country || INITIAL_PROFILE.bourseAddress,
+        });
+        setKycDocs(buildBuyerKycDocs(matched, false));
+      }
+    }
+    if (matched.role === 'admin') {
+      navigateTo('admin-profile');
+    } else if (matched.role === 'supplier') {
+      navigateTo('supplier-portal');
+    } else {
+      navigateTo('diamond-search-criteria');
+    }
+  };
+
   const signIn = (
     rawId: string,
     password: string
@@ -1420,62 +1849,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           error: 'Your KYC document has expired. Please renew your KYC before using the app.',
         };
       }
-      setUserRole(matched.role);
-      setCurrentUserId(matched.userId);
-      if (matched.role === 'buyer') {
-        const initials = matched.fullName
-          .split(' ')
-          .filter(Boolean)
-          .map((p) => p[0])
-          .join('')
-          .slice(0, 2)
-          .toUpperCase();
-        const isCustomer = matched.accountType === 'Customer';
-        if (isCustomer) {
-          setProfile({
-            ...INITIAL_INDIVIDUAL_PROFILE,
-            tradeId: matched.userId,
-            accountType: 'Customer',
-            name: matched.fullName,
-            initials: initials || 'CB',
-            companyName: '',
-            idNumber: matched.tradeLicenseNo || INITIAL_INDIVIDUAL_PROFILE.idNumber,
-            cityCountry: matched.country || 'Dubai, UAE',
-            hubs: matched.country || 'Dubai, UAE',
-            email: matched.email,
-            phone: matched.phone,
-            gst: '',
-            pan: '',
-            bourseAddress: matched.address || matched.country || 'Dubai, UAE',
-          });
-          setKycDocs(buildBuyerKycDocs(matched, true));
-        } else {
-          setProfile({
-            ...INITIAL_PROFILE,
-            tradeId: matched.userId,
-            accountType: 'Company',
-            name: matched.fullName,
-            initials: initials || 'AK',
-            companyName: matched.companyName || INITIAL_PROFILE.companyName,
-            idNumber: undefined,
-            cityCountry: matched.country || INITIAL_PROFILE.hubs,
-            hubs: matched.country || INITIAL_PROFILE.hubs,
-            email: matched.email,
-            phone: matched.phone,
-            gst: matched.gstNo || matched.tradeLicenseNo || INITIAL_PROFILE.gst,
-            pan: matched.panNo || INITIAL_PROFILE.pan,
-            bourseAddress: matched.address || matched.country || INITIAL_PROFILE.bourseAddress,
-          });
-          setKycDocs(buildBuyerKycDocs(matched, false));
-        }
-      }
-      if (matched.role === 'admin') {
-        navigateTo('admin-profile');
-      } else if (matched.role === 'supplier') {
-        navigateTo('supplier-portal');
-      } else {
-        navigateTo('diamond-search-criteria');
-      }
+      activateMatchedUser(matched);
       return { ok: true, role: matched.role };
     }
 
@@ -1495,8 +1869,108 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return {
       ok: false,
-      error: 'User ID not found. Please sign in with the Admin ID or sign up for KYC approval.',
+      error: 'User ID not found. Please sign in with your approved User ID or sign up for KYC.',
     };
+  };
+
+  const linkPcFolder = async (): Promise<{ ok: boolean; error?: string }> => {
+    const res = await pickPcFolderHandle();
+    if (!res.ok || !res.handle) {
+      if (res.error) showToast(res.error);
+      return { ok: false, error: res.error };
+    }
+    pcFolderHandleRef.current = res.handle;
+    setLinkedPcFolderName(res.handle.name);
+    const snapshot = buildCurrentPcSnapshot();
+    await writePcFolderSnapshot(res.handle, snapshot);
+    showToast(`Linked PC folder "${res.handle.name}" — changes auto-save there`);
+    return { ok: true };
+  };
+
+  const loadFromPcFolder = async (): Promise<{ ok: boolean; error?: string }> => {
+    let handle = pcFolderHandleRef.current;
+    if (!handle) {
+      const picked = await pickPcFolderHandle();
+      if (!picked.ok || !picked.handle) {
+        if (picked.error) showToast(picked.error);
+        return { ok: false, error: picked.error };
+      }
+      handle = picked.handle;
+      pcFolderHandleRef.current = handle;
+      setLinkedPcFolderName(handle.name);
+    }
+    const data = await readPcFolderSnapshot(handle);
+    if (!data) {
+      showToast('No workspace file found in that PC folder yet');
+      return { ok: false, error: 'No ddeal-pc-workspace.json file found in folder.' };
+    }
+    suppressNextPcSaveRef.current = true;
+    const count = applyPcSnapshot(data, true);
+    broadcastPcSpaceUpdate([...PC_DATA_KEYS]);
+    await refreshPcStorageStats();
+    showToast(`Loaded ${count} datasets from PC folder "${handle.name}"`);
+    return { ok: true };
+  };
+
+  const unlinkPcFolder = async () => {
+    pcFolderHandleRef.current = null;
+    setLinkedPcFolderName(null);
+    await savePcFolderHandle(null);
+    showToast('Unlinked PC folder (IndexedDB space remains active)');
+  };
+
+  const toggleMultiLinkSync = async (enable?: boolean): Promise<{ ok: boolean; error?: string }> => {
+    const next = typeof enable === 'boolean' ? enable : !multiLinkSyncEnabled;
+    clearCloudSyncError();
+    if (!next) {
+      setMultiLinkSyncEnabled(false);
+      void savePcKey('ddeal_multi_link_sync_enabled_v1', false);
+      showToast('Switched to PC Local Space Only');
+      return { ok: true };
+    }
+    const res = await connectGoogleAccount();
+    if (!res.ok) {
+      showToast(res.error || 'Unable to enable multi-link live sync');
+      return { ok: false, error: res.error };
+    }
+    setMultiLinkSyncEnabled(true);
+    void savePcKey('ddeal_multi_link_sync_enabled_v1', true);
+    showToast(`Multi-Link Live Sync active (${res.user?.email || 'Google'})`);
+    return { ok: true };
+  };
+
+  const exportPcBackup = () => {
+    const blob = buildPcBackupBlob(buildCurrentPcSnapshot());
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ddeal-pc-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast('Saved full DDEAL backup file to your PC');
+  };
+
+  const importPcBackup = async (
+    file: File
+  ): Promise<{ ok: boolean; error?: string; restoredCount?: number }> => {
+    try {
+      const data = await parsePcBackupFile(file);
+      suppressNextPcSaveRef.current = true;
+      const restoredCount = applyPcSnapshot(data, true);
+      if (pcFolderHandleRef.current) {
+        await writePcFolderSnapshot(pcFolderHandleRef.current, buildCurrentPcSnapshot());
+      }
+      broadcastPcSpaceUpdate([...PC_DATA_KEYS]);
+      await refreshPcStorageStats();
+      showToast(`Restored ${restoredCount} data sets into PC local space`);
+      return { ok: true, restoredCount };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to read PC backup file.';
+      showToast(message);
+      return { ok: false, error: message };
+    }
   };
 
   const signOut = () => {
@@ -2132,8 +2606,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(`Memo request cancelled for ${target.stockId}`);
       return;
     }
+    const memoId = `MEM-${Math.floor(9055 + Math.random() * 900)}`;
+    const buyerDisplayName = (profile.companyName || profile.name || '').trim();
     const newMemo: MemoRecord = {
-      id: `MEM-${Math.floor(9055 + Math.random() * 900)}`,
+      id: memoId,
       itemId: target.itemId,
       category: target.category,
       stockId: target.stockId,
@@ -2145,6 +2621,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       status: 'Requested',
       dueLabel: '7-Day Consignment',
       courierLabel: 'Awaiting Vault Dispatch',
+      memoName: memoId,
+      customerName: buyerDisplayName || undefined,
     };
     setMemos((prev) => [newMemo, ...prev]);
     showToast(`Memo ${newMemo.id} requested for ${target.stockId}`);
@@ -2302,20 +2780,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       showToast(`Trade Order ${newOrder.id} placed`);
       navigateTo('memos');
     } else {
-      const created: MemoRecord[] = items.map((i, idx) => ({
-        id: `MEM-${Math.floor(9100 + Math.random() * 800) + idx}`,
-        itemId: i.id,
-        category: i.category,
-        stockId: i.stockId,
-        title: i.title,
-        subtitle: i.subtitle,
-        location: i.location,
-        totalPrice: i.totalPrice,
-        image: i.image,
-        status: 'Requested',
-        dueLabel: '7-Day Consignment',
-        courierLabel: 'Awaiting Vault Dispatch',
-      }));
+      const buyerDisplayName = (profile.companyName || profile.name || '').trim();
+      const created: MemoRecord[] = items.map((i, idx) => {
+        const memoId = `MEM-${Math.floor(9100 + Math.random() * 800) + idx}`;
+        return {
+          id: memoId,
+          itemId: i.id,
+          category: i.category,
+          stockId: i.stockId,
+          title: i.title,
+          subtitle: i.subtitle,
+          location: i.location,
+          totalPrice: i.totalPrice,
+          image: i.image,
+          status: 'Requested',
+          dueLabel: '7-Day Consignment',
+          courierLabel: 'Awaiting Vault Dispatch',
+          memoName: memoId,
+          customerName: buyerDisplayName || undefined,
+        };
+      });
       setMemos((prev) => [...created, ...prev]);
       setBagIds([]);
       showToast(`${created.length} memo request(s) submitted`);
@@ -2499,6 +2983,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       symmetry: d.symmetry,
       fluorescence: d.fluorescence,
       shade: d.shade,
+      milky: d.milky || 'None',
       bgm: d.bgm,
       measurements: d.measurements,
       depthPct: d.depthPct,
@@ -2568,6 +3053,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     certNumber: j.certNumber,
     location: j.location,
     image: j.image,
+    image2: j.image2,
+    image3: j.image3,
     videoUrl: j.videoUrl,
     certUrl: j.certUrl,
     badgeTag: j.badgeTag,
@@ -2859,31 +3346,517 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Approved & released payout for ${invoiceId}`);
   };
 
-  const toggleAdminMasterMemo = (rowId: string) => {
+  const syncCatalogMemoStatusByStockId = (stockId: string, nextMemo: boolean) => {
+    const clean = stockId.trim().toLowerCase();
+    const nextItemStatus: 'Available' | 'Memo' = nextMemo ? 'Memo' : 'Available';
+    setDiamonds((prev) =>
+      prev.map((d) =>
+        d.stockId.trim().toLowerCase() === clean ? { ...d, status: nextItemStatus } : d
+      )
+    );
+    setGemstones((prev) =>
+      prev.map((g) =>
+        g.stockId.trim().toLowerCase() === clean ? { ...g, status: nextItemStatus } : g
+      )
+    );
+    setJewellery((prev) =>
+      prev.map((j) =>
+        j.stockId.trim().toLowerCase() === clean ? { ...j, status: nextItemStatus } : j
+      )
+    );
+    setSupplierStock((prev) =>
+      prev.map((s) =>
+        s.stockId.trim().toLowerCase() === clean
+          ? { ...s, status: nextMemo ? 'On Memo' : 'Available' }
+          : s
+      )
+    );
+  };
+
+  const updateAdminMasterMemo = (
+    rowId: string,
+    update: { onMemo: boolean; memoName?: string; customerName?: string }
+  ) => {
+    const row = adminMasterStock.find((r) => r.id === rowId);
+    const cleanMemoName = (update.memoName ?? row?.memoName ?? '').trim();
+    const cleanCustomerName = (update.customerName ?? row?.customerName ?? '').trim();
+    const nextMemo = update.onMemo;
+    const resolvedMemoLabel = nextMemo
+      ? cleanMemoName
+        ? cleanCustomerName
+          ? `${cleanMemoName} · ${cleanCustomerName}`
+          : cleanMemoName
+        : `MEM-${Math.floor(9050 + Math.random() * 40)}${cleanCustomerName ? ` · ${cleanCustomerName}` : ' · Admin'}`
+      : cleanCustomerName
+        ? `Customer: ${cleanCustomerName}`
+        : 'None (In Stock)';
+
     setAdminMasterStock((prev) =>
       prev.map((r) => {
         if (r.id !== rowId) return r;
-        const nextMemo = !r.onMemo;
         return {
           ...r,
           onMemo: nextMemo,
-          memoLabel: nextMemo ? `MEM-${Math.floor(9050 + Math.random() * 40)} · Admin` : 'None (In Stock)',
+          memoName: nextMemo ? cleanMemoName || resolvedMemoLabel.split(' · ')[0] : cleanMemoName || undefined,
+          customerName: cleanCustomerName || undefined,
+          memoLabel: resolvedMemoLabel,
           statusBadge: nextMemo ? 'On Memo' : r.source === 'own' ? 'Own Stock' : 'Approved',
         };
       })
     );
+    if (row) {
+      syncCatalogMemoStatusByStockId(row.stockId, nextMemo);
+    }
   };
 
-  const addAllAdminMasterMemo = () => {
+  const toggleAdminMasterMemo = (
+    rowId: string,
+    opts?: { memoName?: string; customerName?: string }
+  ) => {
+    const row = adminMasterStock.find((r) => r.id === rowId);
+    if (!row) return;
+    const nextMemo = !row.onMemo;
+    updateAdminMasterMemo(rowId, {
+      onMemo: nextMemo,
+      memoName: opts?.memoName !== undefined ? opts.memoName : row.memoName,
+      customerName: opts?.customerName !== undefined ? opts.customerName : row.customerName,
+    });
+  };
+
+  const addAllAdminMasterMemo = (opts?: { memoName?: string; customerName?: string }) => {
+    const baseMemo = (opts?.memoName || '').trim();
+    const baseCustomer = (opts?.customerName || '').trim();
     setAdminMasterStock((prev) =>
-      prev.map((r) => ({
-        ...r,
-        onMemo: true,
-        memoLabel: r.onMemo ? r.memoLabel : `MEM-${Math.floor(9060 + Math.random() * 30)} · Admin`,
-        statusBadge: 'On Memo',
-      }))
+      prev.map((r, idx) => {
+        const memoName =
+          baseMemo ||
+          r.memoName ||
+          (r.onMemo && !r.memoLabel.startsWith('None') ? r.memoLabel.split(' · ')[0] : '') ||
+          `MEM-${Math.floor(9060 + idx)}`;
+        const customerName = baseCustomer || r.customerName || '';
+        const memoLabel = customerName ? `${memoName} · ${customerName}` : `${memoName} · Admin`;
+        return {
+          ...r,
+          onMemo: true,
+          memoName,
+          customerName: customerName || undefined,
+          memoLabel,
+          statusBadge: 'On Memo',
+        };
+      })
     );
-    showToast('All listed stones added to Admin Memo');
+    adminMasterStock.forEach((r) => syncCatalogMemoStatusByStockId(r.stockId, true));
+    showToast(
+      baseCustomer
+        ? `All listed stock added to Memo (${baseMemo || 'Admin'} · ${baseCustomer})`
+        : 'All listed stones added to Admin Memo'
+    );
+  };
+
+  const updateJewelleryItemMedia = (
+    jewelleryId: string,
+    patch: {
+      image?: string;
+      image2?: string;
+      image3?: string;
+      videoUrl?: string;
+      certUrl?: string;
+      certNumber?: string;
+      hallmarkLab?: string;
+    }
+  ): boolean => {
+    const existing = jewellery.find((j) => j.id === jewelleryId);
+    if (!existing) return false;
+    const clean = (v?: string) => {
+      if (v === undefined) return undefined;
+      const t = v.trim();
+      return t || undefined;
+    };
+    const nextItem: JewelleryItem = {
+      ...existing,
+      image: clean(patch.image) ?? existing.image,
+      image2: patch.image2 !== undefined ? clean(patch.image2) : existing.image2,
+      image3: patch.image3 !== undefined ? clean(patch.image3) : existing.image3,
+      videoUrl: patch.videoUrl !== undefined ? clean(patch.videoUrl) : existing.videoUrl,
+      certUrl: patch.certUrl !== undefined ? clean(patch.certUrl) : existing.certUrl,
+      certNumber: patch.certNumber !== undefined ? patch.certNumber.trim() || existing.certNumber : existing.certNumber,
+      hallmarkLab: patch.hallmarkLab !== undefined ? patch.hallmarkLab.trim() || existing.hallmarkLab : existing.hallmarkLab,
+    };
+    setJewellery((prev) => prev.map((j) => (j.id === jewelleryId ? nextItem : j)));
+    setSupplierStock((prev) =>
+      prev.map((s) =>
+        s.stockId.trim().toLowerCase() === existing.stockId.trim().toLowerCase()
+          ? {
+              ...s,
+              image: nextItem.image,
+              image2: nextItem.image2,
+              image3: nextItem.image3,
+              videoUrl: nextItem.videoUrl,
+              certUrl: nextItem.certUrl,
+              certNumber: nextItem.certNumber,
+              lab: nextItem.hallmarkLab,
+            }
+          : s
+      )
+    );
+    setAdminMasterStock((prev) =>
+      prev.map((r) =>
+        r.stockId.trim().toLowerCase() === existing.stockId.trim().toLowerCase()
+          ? { ...r, lab: nextItem.hallmarkLab }
+          : r
+      )
+    );
+    showToast(`Saved 3 images, video & certificate for ${existing.stockId}`);
+    return true;
+  };
+
+  const escapeCsvCell = (val: unknown): string => {
+    const str = String(val ?? '');
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+
+  const exportAdminStockCsv = (
+    filter: 'all' | 'diamonds' | 'gems' | 'jewellery' | 'own' | 'supplier' | 'memo' = 'all'
+  ) => {
+    const masterByStockId = new Map(
+      adminMasterStock.map((r) => [r.stockId.trim().toLowerCase(), r])
+    );
+
+    if (filter === 'jewellery') {
+      const headers = [
+        'StockID',
+        'Category',
+        'Origin',
+        'Title',
+        'Metal',
+        'SettingStyle',
+        'TotalCarat',
+        'CenterStone',
+        'SideStones',
+        'GrossWeight',
+        'Sizing',
+        'HallmarkLab',
+        'CertNumber',
+        'Status',
+        'Location',
+        'AvailabilityLabel',
+        'TotalPrice',
+        'ImageLink',
+        'ImageLink2',
+        'ImageLink3',
+        'VideoLink',
+        'CertLink',
+        'MemoName',
+        'CustomerName',
+        'BadgeTag',
+      ];
+      const rows = jewellery.map((j) => {
+        const master = masterByStockId.get(j.stockId.trim().toLowerCase());
+        const memoName = master?.memoName || (master?.onMemo ? master.memoLabel : '');
+        const customerName = master?.customerName || '';
+        return [
+          j.stockId,
+          j.category,
+          j.origin || 'Natural',
+          j.title,
+          j.metal,
+          j.settingStyle,
+          j.totalCarat,
+          j.centerStone,
+          j.sideStones,
+          j.grossWeight,
+          j.sizing,
+          j.hallmarkLab,
+          j.certNumber,
+          master?.onMemo ? 'Memo' : j.status,
+          j.location,
+          j.availabilityLabel,
+          j.totalPrice,
+          j.image || '',
+          j.image2 || '',
+          j.image3 || '',
+          j.videoUrl || '',
+          j.certUrl || '',
+          memoName,
+          customerName,
+          j.badgeTag || '',
+        ]
+          .map(escapeCsvCell)
+          .join(',');
+      });
+      const csv = `${headers.join(',')}\n${rows.join('\n')}\n`;
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ddeal_jewellery_stock_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${jewellery.length} Jewellery lots CSV`);
+      return;
+    }
+
+    if (filter === 'diamonds') {
+      const headers = [
+        'StockID',
+        'Origin',
+        'Shape',
+        'Carat',
+        'Color',
+        'FancyColor',
+        'FancyIntensity',
+        'FancyOvertone',
+        'Clarity',
+        'Cut',
+        'Polish',
+        'Symmetry',
+        'Fluorescence',
+        'Shade',
+        'Milky',
+        'BGM',
+        'Lab',
+        'CertNumber',
+        'Status',
+        'Location',
+        'Measurements',
+        'DepthPct',
+        'TablePct',
+        'CrownAngle',
+        'CrownHeight',
+        'PavilionAngle',
+        'PavilionDepth',
+        'Girdle',
+        'Culet',
+        'BlackInclusion',
+        'WhiteInclusion',
+        'OpenInclusion',
+        'EyeClean',
+        'RapPct',
+        'CashPct',
+        'PricePerCarat',
+        'TotalPrice',
+        'ImageLink',
+        'VideoLink',
+        'CertLink',
+        'MemoName',
+        'CustomerName',
+        'BadgeTag',
+      ];
+      const rows = diamonds.map((d) => {
+        const master = masterByStockId.get(d.stockId.trim().toLowerCase());
+        const memoName = master?.memoName || (master?.onMemo ? master.memoLabel : '');
+        const customerName = master?.customerName || '';
+        const resolved = resolveDiamondShadeMilkyBgm({ shade: d.shade, milky: d.milky });
+        return [
+          d.stockId,
+          d.origin || 'Natural',
+          d.shape,
+          d.carat,
+          d.color,
+          d.fancyColor || '',
+          d.fancyIntensity || '',
+          d.fancyOvertone || '',
+          d.clarity,
+          d.cut,
+          d.polish,
+          d.symmetry,
+          d.fluorescence,
+          resolved.shade,
+          resolved.milky,
+          resolved.bgm ? 'Yes' : 'No',
+          d.lab,
+          d.certNumber,
+          master?.onMemo ? 'Memo' : d.status,
+          d.location,
+          d.measurements,
+          d.depthPct,
+          d.tablePct,
+          d.crownAngle,
+          d.crownHeight,
+          d.pavilionAngle,
+          d.pavilionDepth,
+          d.girdle,
+          d.culet,
+          d.blackInclusion,
+          d.whiteInclusion,
+          d.openInclusion,
+          d.eyeClean ? 'Yes' : 'No',
+          d.rapPct ?? '',
+          d.cashPct ?? '',
+          d.pricePerCarat,
+          d.totalPrice,
+          d.image || '',
+          d.videoUrl || '',
+          d.certUrl || '',
+          memoName,
+          customerName,
+          d.badgeTag || '',
+        ]
+          .map(escapeCsvCell)
+          .join(',');
+      });
+      const csv = `${headers.join(',')}\n${rows.join('\n')}\n`;
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ddeal_diamonds_stock_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${diamonds.length} Diamond lots CSV`);
+      return;
+    }
+
+    const diamondMap = new Map(diamonds.map((d) => [d.stockId.trim().toLowerCase(), d]));
+    const gemMap = new Map(gemstones.map((g) => [g.stockId.trim().toLowerCase(), g]));
+    const jewelMap = new Map(jewellery.map((j) => [j.stockId.trim().toLowerCase(), j]));
+
+    const combinedRows: Array<{
+      stockId: string;
+      category: string;
+      title: string;
+      lab: string;
+      certNumber: string;
+      shade: string;
+      milky: string;
+      bgm: string;
+      source: string;
+      supplierName: string;
+      status: string;
+      memoName: string;
+      customerName: string;
+      location: string;
+      totalPrice: number;
+      image1: string;
+      image2: string;
+      image3: string;
+      videoUrl: string;
+      certUrl: string;
+    }> = [];
+
+    const seenStock = new Set<string>();
+    const addMasterOrCatalog = (stockKey: string, master?: AdminMasterStockRow) => {
+      if (seenStock.has(stockKey)) return;
+      seenStock.add(stockKey);
+      const d = diamondMap.get(stockKey);
+      const g = gemMap.get(stockKey);
+      const j = jewelMap.get(stockKey);
+      const category = d ? 'Diamonds' : g ? 'Gems' : j ? 'Jewellery' : 'Stock';
+      if (filter === 'gems' && category !== 'Gems') return;
+      if (filter === 'own' && master?.source !== 'own') return;
+      if (filter === 'supplier' && master?.source !== 'supplier') return;
+      if (filter === 'memo' && !master?.onMemo && d?.status !== 'Memo' && g?.status !== 'Memo' && j?.status !== 'Memo') {
+        return;
+      }
+
+      const onMemo = Boolean(master?.onMemo || d?.status === 'Memo' || g?.status === 'Memo' || j?.status === 'Memo');
+      const memoName =
+        master?.memoName ||
+        (master?.onMemo && !master.memoLabel.startsWith('None') ? master.memoLabel : onMemo ? 'On Memo' : '');
+      const customerName = master?.customerName || '';
+      const dBgm = d ? resolveDiamondShadeMilkyBgm({ shade: d.shade, milky: d.milky }) : null;
+
+      combinedRows.push({
+        stockId: master?.stockId || d?.stockId || g?.stockId || j?.stockId || '',
+        category,
+        title:
+          master?.title ||
+          (d
+            ? `${d.carat.toFixed(2)} ct ${d.shape} ${d.color} ${d.clarity}`
+            : g
+              ? `${g.carat.toFixed(2)} ct ${g.variety} ${g.colorTone}`
+              : j?.title || ''),
+        lab: master?.lab || d?.lab || g?.lab || j?.hallmarkLab || '',
+        certNumber: d?.certNumber || g?.certNumber || j?.certNumber || '',
+        shade: dBgm ? dBgm.shade : '',
+        milky: dBgm ? dBgm.milky : '',
+        bgm: dBgm ? (dBgm.bgm ? 'Yes' : 'No') : '',
+        source: master?.source || 'own',
+        supplierName: master?.supplierName || 'DDEAL Own Stock',
+        status: onMemo ? 'On Memo' : d?.status || g?.status || j?.status || 'Available',
+        memoName,
+        customerName,
+        location: d?.location || g?.location || j?.location || 'Mumbai',
+        totalPrice: d?.totalPrice || g?.totalPrice || j?.totalPrice || 0,
+        image1: d?.image || g?.image || j?.image || '',
+        image2: j?.image2 || '',
+        image3: j?.image3 || '',
+        videoUrl: d?.videoUrl || g?.videoUrl || j?.videoUrl || '',
+        certUrl: d?.certUrl || g?.certUrl || j?.certUrl || '',
+      });
+    };
+
+    adminMasterStock.forEach((m) => addMasterOrCatalog(m.stockId.trim().toLowerCase(), m));
+    diamonds.forEach((d) => addMasterOrCatalog(d.stockId.trim().toLowerCase()));
+    gemstones.forEach((g) => addMasterOrCatalog(g.stockId.trim().toLowerCase()));
+    jewellery.forEach((j) => addMasterOrCatalog(j.stockId.trim().toLowerCase()));
+
+    const headers = [
+      'StockID',
+      'Category',
+      'Title',
+      'Lab',
+      'CertNumber',
+      'Shade',
+      'Milky',
+      'BGM',
+      'Source',
+      'SupplierName',
+      'Status',
+      'MemoName',
+      'CustomerName',
+      'Location',
+      'TotalPrice',
+      'ImageLink',
+      'ImageLink2',
+      'ImageLink3',
+      'VideoLink',
+      'CertLink',
+    ];
+    const csvLines = combinedRows.map((r) =>
+      [
+        r.stockId,
+        r.category,
+        r.title,
+        r.lab,
+        r.certNumber,
+        r.shade,
+        r.milky,
+        r.bgm,
+        r.source,
+        r.supplierName,
+        r.status,
+        r.memoName,
+        r.customerName,
+        r.location,
+        r.totalPrice,
+        r.image1,
+        r.image2,
+        r.image3,
+        r.videoUrl,
+        r.certUrl,
+      ]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+    const csv = `${headers.join(',')}\n${csvLines.join('\n')}\n`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ddeal_admin_stock_${filter}_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${combinedRows.length} Admin Stock row(s) to CSV`);
   };
 
   const removeStockItems = (
@@ -3846,8 +4819,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             u.userId.trim().toLowerCase() === currentUserId.trim().toLowerCase()
         )
       : undefined;
-    const code = matchedReg?.userId || 'SUP-MUM-02';
-    const name = matchedReg?.companyName || matchedReg?.fullName || 'Mehta Sightholders';
+    const code = matchedReg?.userId || '';
+    const name = matchedReg?.companyName || matchedReg?.fullName || 'Supplier';
     return getSupplierUploadPermission(code, name);
   })();
 
@@ -4109,8 +5082,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanSpec = input.spec.trim();
     const price = Number(input.basePrice);
     const cleanImage = input.imageLink?.trim() || '';
+    const cleanImage2 = input.imageLink2?.trim() || undefined;
+    const cleanImage3 = input.imageLink3?.trim() || undefined;
     const cleanVideo = input.videoLink?.trim() || undefined;
     const cleanCertUrl = input.certLink?.trim() || undefined;
+    const cleanMemoName = input.memoName?.trim() || '';
+    const cleanCustomerName = input.customerName?.trim() || '';
+    const isSingleOnMemo =
+      input.status === 'Memo' ||
+      (Boolean(cleanMemoName) && !/^(none|in stock|-)$/i.test(cleanMemoName));
+    const resolvedSingleStatus: 'Available' | 'Memo' = isSingleOnMemo ? 'Memo' : 'Available';
+    const resolvedSingleMemoLabel = isSingleOnMemo
+      ? cleanMemoName
+        ? cleanCustomerName
+          ? `${cleanMemoName} · ${cleanCustomerName}`
+          : cleanMemoName
+        : cleanCustomerName
+          ? `On Memo · ${cleanCustomerName}`
+          : 'On Memo'
+      : cleanCustomerName
+        ? `Customer: ${cleanCustomerName}`
+        : 'None (In Stock)';
 
     if (input.source === 'supplier') {
       const sp = activeSupplierUploadPermission;
@@ -4276,11 +5268,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         polish: input.polish?.trim() || 'EX',
         symmetry: input.symmetry?.trim() || 'EX',
         fluorescence: input.fluorescence?.trim() || 'None',
-        shade: input.shade?.trim() || 'None',
-        bgm: input.bgm ?? false,
+        ...(() => {
+          const sm = resolveDiamondShadeMilkyBgm({
+            shade: input.shade,
+            milky: input.milky,
+          });
+          const hasExplicitShadeOrMilky =
+            input.shade !== undefined || input.milky !== undefined;
+          return {
+            shade: sm.shade,
+            milky: sm.milky,
+            bgm: hasExplicitShadeOrMilky ? sm.bgm : (input.bgm ?? false),
+          };
+        })(),
         lab: input.lab?.trim() || (isLab ? 'IGI' : 'GIA'),
         certNumber: cleanCert || `${Math.floor(6400000000 + Math.random() * 90000000)}`,
-        status: input.status || 'Available',
+        status: resolvedSingleStatus,
         location: input.location?.trim() || 'Mumbai',
         measurements: input.measurements?.trim() || '7.40 × 7.42 × 4.55 mm',
         depthPct: input.depthPct ?? 61.5,
@@ -4325,11 +5328,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         stockId: cleanId,
         lab: newDiamond.lab,
         source: lotSource,
-        supplierName: lotSource === 'supplier' ? 'Mehta Sightholders' : 'DDEAL Own Stock',
+        supplierName: lotSource === 'supplier' ? 'Supplier Stock' : 'DDEAL Own Stock',
         title: `${newDiamond.carat.toFixed(2)} ct ${newDiamond.shape} · ${newDiamond.color} · ${newDiamond.clarity} · $${newDiamond.totalPrice.toLocaleString()}`,
-        onMemo: newDiamond.status === 'Memo',
-        memoLabel: newDiamond.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-        statusBadge: lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+        onMemo: isSingleOnMemo,
+        memoName: cleanMemoName || (isSingleOnMemo ? 'On Memo' : undefined),
+        customerName: cleanCustomerName || undefined,
+        memoLabel: resolvedSingleMemoLabel,
+        statusBadge: isSingleOnMemo ? 'On Memo' : lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
       };
     } else if (category === 'Gems') {
       const caratMatch = cleanSpec.match(/(\d+(?:\.\d+)?)/);
@@ -4399,7 +5404,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         transparency: input.transparency?.trim() || 'Eye Clean',
         lab: input.lab?.trim() || 'SSEF',
         certNumber: cleanCert || `SSEF-${Math.floor(110000 + Math.random() * 89000)}`,
-        status: input.status || 'Available',
+        status: resolvedSingleStatus,
         location: input.location?.trim() || 'Mumbai',
         pricePerCarat:
           input.pricePerCarat && Number.isFinite(input.pricePerCarat) && input.pricePerCarat > 0
@@ -4422,11 +5427,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         stockId: cleanId,
         lab: newGem.lab,
         source: lotSource,
-        supplierName: lotSource === 'supplier' ? 'Mehta Sightholders' : 'DDEAL Own Stock',
+        supplierName: lotSource === 'supplier' ? 'Supplier Stock' : 'DDEAL Own Stock',
         title: `${newGem.carat.toFixed(2)} ct ${newGem.variety} · ${newGem.colorTone} · $${newGem.totalPrice.toLocaleString()}`,
-        onMemo: newGem.status === 'Memo',
-        memoLabel: newGem.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-        statusBadge: lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+        onMemo: isSingleOnMemo,
+        memoName: cleanMemoName || (isSingleOnMemo ? 'On Memo' : undefined),
+        customerName: cleanCustomerName || undefined,
+        memoLabel: resolvedSingleMemoLabel,
+        statusBadge: isSingleOnMemo ? 'On Memo' : lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
       };
     } else {
       const caratMatch = cleanSpec.match(/(\d+(?:\.\d+)?)/);
@@ -4479,11 +5486,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         sizing: input.sizing?.trim() || 'Standard Trade',
         hallmarkLab: input.hallmarkLab?.trim() || input.lab?.trim() || 'IGI',
         certNumber: cleanCert || `IGI-${Math.floor(40000000 + Math.random() * 9999999)}`,
-        status: input.status || 'Available',
+        status: resolvedSingleStatus,
         location: input.location?.trim() || 'Mumbai',
         availabilityLabel: input.availabilityLabel?.trim() || 'In Vault · Ready to Ship',
         totalPrice: Math.round(price),
         image: cleanImage || imgMap[matchedCat] || ASSETS.otherJewellery,
+        image2: cleanImage2,
+        image3: cleanImage3,
         videoUrl: cleanVideo,
         certUrl: cleanCertUrl,
         badgeTag: input.badgeTag?.trim() || 'New Upload',
@@ -4509,11 +5518,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         stockId: cleanId,
         lab: newJewellery.hallmarkLab,
         source: lotSource,
-        supplierName: lotSource === 'supplier' ? 'Mehta Sightholders' : 'DDEAL Own Stock',
+        supplierName: lotSource === 'supplier' ? 'Supplier Stock' : 'DDEAL Own Stock',
         title: `${newJewellery.title} · $${newJewellery.totalPrice.toLocaleString()}`,
-        onMemo: newJewellery.status === 'Memo',
-        memoLabel: newJewellery.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-        statusBadge: lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+        onMemo: isSingleOnMemo,
+        memoName: cleanMemoName || (isSingleOnMemo ? 'On Memo' : undefined),
+        customerName: cleanCustomerName || undefined,
+        memoLabel: resolvedSingleMemoLabel,
+        statusBadge: isSingleOnMemo ? 'On Memo' : lotSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
       };
     }
 
@@ -4614,14 +5625,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         )
           .trim()
           .toUpperCase();
-        const imageLink = getCsvValue(rowMap, ['imagelink', 'image', 'imageurl', 'photolink', 'img']);
+        const imageLink = getCsvValue(rowMap, ['imagelink', 'imagelink1', 'image1', 'image', 'imageurl', 'imageurl1', 'photolink', 'photo1', 'img']);
+        const imageLink2 = getCsvValue(rowMap, ['imagelink2', 'image2', 'imageurl2', 'photolink2', 'photo2', 'img2']);
+        const imageLink3 = getCsvValue(rowMap, ['imagelink3', 'image3', 'imageurl3', 'photolink3', 'photo3', 'img3']);
         const videoLink = getCsvValue(rowMap, ['videolink', 'video', 'videourl', '360link', '360url']);
         const certLink = getCsvValue(rowMap, ['certlink', 'certurl', 'certificatelink', 'certificateurl', 'pdflink']);
         const location = getCsvValue(rowMap, ['location', 'vault', 'city'], 'Mumbai');
+        const memoName = getCsvValue(rowMap, ['memoname', 'memolabel', 'memo', 'memonumber', 'memoref', 'memoid']).trim();
+        const customerName = getCsvValue(rowMap, ['customername', 'customer', 'clientname', 'client', 'buyername', 'buyer', 'partyname', 'party']).trim();
         const statusRaw = getCsvValue(rowMap, ['status'], 'Available');
-        const status: 'Available' | 'Memo' = statusRaw.toLowerCase().includes('memo')
+        const hasActiveMemoName = Boolean(memoName) && !/^(none|none \(in stock\)|in stock|available|-)$/i.test(memoName);
+        const isRowOnMemo = statusRaw.toLowerCase().includes('memo') || hasActiveMemoName;
+        const status: 'Available' | 'Memo' = isRowOnMemo
           ? 'Memo'
           : 'Available';
+        const resolvedRowMemoLabel = isRowOnMemo
+          ? memoName
+            ? customerName
+              ? `${memoName} · ${customerName}`
+              : memoName
+            : customerName
+              ? `On Memo · ${customerName}`
+              : 'On Memo'
+          : customerName
+            ? `Customer: ${customerName}`
+            : 'None (In Stock)';
         const badgeTagRaw = getCsvValue(rowMap, ['badgetag', 'tag'], '');
 
         if (category === 'Diamonds') {
@@ -4813,8 +5841,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : NaN;
           const cashPct =
             !resolvedFancy.isFancy && Number.isFinite(parsedCashPct) ? parsedCashPct : undefined;
-          const shade = getCsvValue(rowMap, ['shade'], 'None');
-          const bgm = parseCsvBool(getCsvValue(rowMap, ['bgm']), false);
+          const rawShade = getCsvValue(rowMap, ['shade', 'shades', 'tinge'], '');
+          const rawMilky = getCsvValue(rowMap, ['milky', 'milkiness', 'milk'], '');
+          const rawBgm = getCsvValue(rowMap, ['bgm'], '');
+          const shadeMilky = resolveDiamondShadeMilkyBgm({
+            shade: rawShade,
+            milky: rawMilky,
+          });
+          const hasShadeOrMilkyCol = Boolean(rawShade.trim() || rawMilky.trim());
+          const bgm = hasShadeOrMilkyCol
+            ? shadeMilky.bgm
+            : rawBgm.trim()
+              ? parseCsvBool(rawBgm, false)
+              : false;
           const eyeClean = parseCsvBool(getCsvValue(rowMap, ['eyeclean']), true);
 
           const item: DiamondItem = {
@@ -4832,7 +5871,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             polish,
             symmetry,
             fluorescence,
-            shade,
+            shade: shadeMilky.shade,
+            milky: shadeMilky.milky,
             bgm,
             lab,
             certNumber,
@@ -4869,11 +5909,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             lab: item.lab,
             source: batchSource,
             supplierName:
-              batchSource === 'supplier' ? 'Mehta Sightholders (CSV)' : 'DDEAL Own Stock',
+              batchSource === 'supplier' ? 'Supplier Feed (CSV)' : 'DDEAL Own Stock',
             title: `${item.carat.toFixed(2)} ct ${item.shape} · ${item.color} · ${item.clarity} · $${item.totalPrice.toLocaleString()}`,
-            onMemo: item.status === 'Memo',
-            memoLabel: item.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-            statusBadge: batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+            onMemo: isRowOnMemo,
+            memoName: memoName || (isRowOnMemo ? 'On Memo' : undefined),
+            customerName: customerName || undefined,
+            memoLabel: resolvedRowMemoLabel,
+            statusBadge: isRowOnMemo ? 'On Memo' : batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
           });
           addedCount += 1;
         } else if (category === 'Gems') {
@@ -4933,11 +5975,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             lab: item.lab,
             source: batchSource,
             supplierName:
-              batchSource === 'supplier' ? 'Mehta Sightholders (CSV)' : 'DDEAL Own Stock',
+              batchSource === 'supplier' ? 'Supplier Feed (CSV)' : 'DDEAL Own Stock',
             title: `${item.carat.toFixed(2)} ct ${item.variety} · ${item.colorTone} · $${item.totalPrice.toLocaleString()}`,
-            onMemo: item.status === 'Memo',
-            memoLabel: item.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-            statusBadge: batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+            onMemo: isRowOnMemo,
+            memoName: memoName || (isRowOnMemo ? 'On Memo' : undefined),
+            customerName: customerName || undefined,
+            memoLabel: resolvedRowMemoLabel,
+            statusBadge: isRowOnMemo ? 'On Memo' : batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
           });
           addedCount += 1;
         } else {
@@ -5004,6 +6048,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             availabilityLabel: getCsvValue(rowMap, ['availabilitylabel', 'availability'], 'In Vault · Ready to Ship'),
             totalPrice,
             image: imageLink || imgMap[jCat] || ASSETS.otherJewellery,
+            image2: imageLink2 || undefined,
+            image3: imageLink3 || undefined,
             videoUrl: videoLink || undefined,
             certUrl: certLink || undefined,
             badgeTag,
@@ -5026,11 +6072,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             lab: item.hallmarkLab,
             source: batchSource,
             supplierName:
-              batchSource === 'supplier' ? 'Mehta Sightholders (CSV)' : 'DDEAL Own Stock',
+              batchSource === 'supplier' ? 'Supplier Feed (CSV)' : 'DDEAL Own Stock',
             title: `${item.title} · $${item.totalPrice.toLocaleString()}`,
-            onMemo: item.status === 'Memo',
-            memoLabel: item.status === 'Memo' ? 'On Memo' : 'None (In Stock)',
-            statusBadge: batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
+            onMemo: isRowOnMemo,
+            memoName: memoName || (isRowOnMemo ? 'On Memo' : undefined),
+            customerName: customerName || undefined,
+            memoLabel: resolvedRowMemoLabel,
+            statusBadge: isRowOnMemo ? 'On Memo' : batchSource === 'supplier' ? 'Supplier Feed' : 'Own Stock',
           });
           addedCount += 1;
         }
@@ -5259,6 +6307,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     goBack,
     userRole,
     currentUserId,
+    pcSavedAt,
+    pcStorageStats,
+    pcFolderSupported,
+    linkedPcFolderName,
+    linkPcFolder,
+    loadFromPcFolder,
+    unlinkPcFolder,
+    exportPcBackup,
+    importPcBackup,
+    refreshPcStorageStats,
+    multiLinkSyncEnabled,
+    cloudSyncActive,
+    cloudSyncing,
+    lastCloudSyncedAt,
+    cloudSyncErrorMsg,
+    firebaseUserEmail: firebaseUser?.email || null,
+    toggleMultiLinkSync,
+    forceCloudSyncNow,
     signIn,
     signOut,
     registerKycUser,
@@ -5347,7 +6413,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     approveSupplierPayout,
     adminMasterStock,
     toggleAdminMasterMemo,
+    updateAdminMasterMemo,
     addAllAdminMasterMemo,
+    exportAdminStockCsv,
+    updateJewelleryItemMedia,
     removeAdminMasterStockRow,
     removeStockItem,
     removeStockItems,

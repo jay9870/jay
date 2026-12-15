@@ -74,6 +74,9 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
     applyBuyerPrice,
     removeStockItem,
     activeBuyerFeedPermission,
+    updateJewelleryItemMedia,
+    exportAdminStockCsv,
+    adminMasterStock,
   } = useApp();
   const isAdmin = userRole === 'admin';
   const isBuyer = userRole === 'buyer';
@@ -82,9 +85,20 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
   const [confirmRemovePiece, setConfirmRemovePiece] = useState(false);
 
   const pieceTotalPrice = applyBuyerPrice(piece.totalPrice, 'jewellery', piece);
-  const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'cert'>('video');
+  const [mediaTab, setMediaTab] = useState<'photo' | 'video' | 'cert'>('photo');
+  const [activePhotoIndex, setActivePhotoIndex] = useState<0 | 1 | 2>(0);
   const [angleDeg, setAngleDeg] = useState(0);
   const [isPlaying360, setIsPlaying360] = useState(true);
+
+  // Admin inline 3-image / 1-video / certificate editor
+  const [mediaEditorOpen, setMediaEditorOpen] = useState(false);
+  const [draftImage1, setDraftImage1] = useState(piece.image || '');
+  const [draftImage2, setDraftImage2] = useState(piece.image2 || '');
+  const [draftImage3, setDraftImage3] = useState(piece.image3 || '');
+  const [draftVideoUrl, setDraftVideoUrl] = useState(piece.videoUrl || '');
+  const [draftCertUrl, setDraftCertUrl] = useState(piece.certUrl || '');
+  const [draftCertNumber, setDraftCertNumber] = useState(piece.certNumber || '');
+  const [draftHallmarkLab, setDraftHallmarkLab] = useState(piece.hallmarkLab || '');
 
   const p5 = Math.round(pieceTotalPrice * 0.95);
   const p10 = Math.round(pieceTotalPrice * 0.90);
@@ -95,10 +109,28 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
   useEffect(() => {
     setOfferAmount(String(Math.round(pieceTotalPrice * 0.90)));
     setOfferSubmitted(false);
-    setMediaTab('video');
+    setMediaTab('photo');
+    setActivePhotoIndex(0);
     setAngleDeg(0);
     setIsPlaying360(true);
-  }, [piece.id, pieceTotalPrice]);
+    setDraftImage1(piece.image || '');
+    setDraftImage2(piece.image2 || '');
+    setDraftImage3(piece.image3 || '');
+    setDraftVideoUrl(piece.videoUrl || '');
+    setDraftCertUrl(piece.certUrl || '');
+    setDraftCertNumber(piece.certNumber || '');
+    setDraftHallmarkLab(piece.hallmarkLab || '');
+  }, [
+    piece.id,
+    pieceTotalPrice,
+    piece.image,
+    piece.image2,
+    piece.image3,
+    piece.videoUrl,
+    piece.certUrl,
+    piece.certNumber,
+    piece.hallmarkLab,
+  ]);
 
   useEffect(() => {
     if (mediaTab !== 'video' || piece.videoUrl || !isPlaying360) return;
@@ -107,6 +139,42 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
     }, 35);
     return () => window.clearInterval(timer);
   }, [mediaTab, piece.videoUrl, isPlaying360]);
+
+  const photoSlots = [
+    { index: 0 as const, label: 'Image 1', src: piece.image || '' },
+    { index: 1 as const, label: 'Image 2', src: piece.image2 || '' },
+    { index: 2 as const, label: 'Image 3', src: piece.image3 || '' },
+  ];
+  const uploadedPhotoCount = photoSlots.filter((p) => Boolean(p.src.trim())).length;
+  const activePhotoSrc = photoSlots[activePhotoIndex]?.src || piece.image;
+
+  const readFileAsDataUrl = (file: File, onDone: (dataUrl: string) => void) => {
+    if (file.size > 4 * 1024 * 1024) {
+      showToast('File exceeds 4 MB limit for PC local storage. Use a URL for larger videos.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onDone(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveMediaEditor = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateJewelleryItemMedia(piece.id, {
+      image: draftImage1,
+      image2: draftImage2,
+      image3: draftImage3,
+      videoUrl: draftVideoUrl,
+      certUrl: draftCertUrl,
+      certNumber: draftCertNumber,
+      hallmarkLab: draftHallmarkLab,
+    });
+    setMediaEditorOpen(false);
+  };
 
   const isSaved = watchlistIds.includes(piece.id);
   const hold = activeHolds.find((h) => h.itemId === piece.id);
@@ -171,6 +239,19 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
             <span className="font-label text-label-sm text-light-primary">
               {piece.status} · {!isBuyer || perm.showLocation ? piece.location : 'Trade Vault'}
             </span>
+            {isAdmin && (() => {
+              const master = adminMasterStock.find(
+                (m) => m.stockId.trim().toLowerCase() === piece.stockId.trim().toLowerCase()
+              );
+              const memoDisplay = master?.memoName || memo?.memoName;
+              const custDisplay = master?.customerName || memo?.customerName;
+              if (!memoDisplay && !custDisplay) return null;
+              return (
+                <span className="font-mono text-[10px] text-light-on-surface-variant truncate">
+                  {[memoDisplay ? `Memo: ${memoDisplay}` : '', custDisplay || ''].filter(Boolean).join(' · ')}
+                </span>
+              );
+            })()}
           </div>
         </div>
         <div className="flex items-center gap-gutter-sm">
@@ -471,22 +552,136 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
                 </span>
               </div>
             ) : (
-              <div className="relative w-full h-full bg-white">
-                <AssetImage src={piece.image} alt={piece.title} className="w-full h-full object-cover" />
+              <div className="relative w-full h-full bg-white flex items-center justify-center">
+                {photoSlots[activePhotoIndex]?.src ? (
+                  <AssetImage
+                    src={photoSlots[activePhotoIndex].src}
+                    alt={`${piece.title} — ${photoSlots[activePhotoIndex].label}`}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-light-surface-container-low flex flex-col items-center justify-center gap-2 p-4 text-center">
+                    <span className="material-symbols-outlined text-4xl text-light-outline" aria-hidden="true">
+                      add_photo_alternate
+                    </span>
+                    <p className="font-title text-label-lg text-light-on-surface">
+                      {photoSlots[activePhotoIndex].label} Not Added Yet
+                    </p>
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        onClick={() => setMediaEditorOpen(true)}
+                        className="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
+                      >
+                        + Add {photoSlots[activePhotoIndex].label}
+                      </button>
+                    ) : (
+                      <span className="font-body text-label-sm text-light-on-surface-variant">
+                        Contact Admin for additional angles
+                      </span>
+                    )}
+                  </div>
+                )}
                 <span className="absolute top-3 left-3 px-2 py-0.5 rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
                   {labName} #{piece.certNumber}
                 </span>
                 <span className="absolute top-3 right-3 px-2 py-0.5 rounded-sm bg-light-tertiary text-light-on-tertiary font-label text-label-sm">
-                  HD Photo
+                  Image {activePhotoIndex + 1} / 3
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIndex((prev) => ((prev + 2) % 3) as 0 | 1 | 2)}
+                  aria-label="Previous image"
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-light-surface/90 border border-light-outline-variant text-light-on-surface flex items-center justify-center shadow-sm"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    chevron_left
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePhotoIndex((prev) => ((prev + 1) % 3) as 0 | 1 | 2)}
+                  aria-label="Next image"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-light-surface/90 border border-light-outline-variant text-light-on-surface flex items-center justify-center shadow-sm"
+                >
+                  <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                    chevron_right
+                  </span>
+                </button>
               </div>
             )}
           </div>
+
+          {/* 3-Image Selector Strip + 1 Video + 1 Certificate Quick Slots */}
+          {(!isBuyer || perm.showMedia) && (
+            <div className="grid grid-cols-5 gap-1.5 px-2 py-2 border-t border-light-surface-container bg-light-surface">
+              {photoSlots.map((slot) => {
+                const isActive = mediaTab === 'photo' && activePhotoIndex === slot.index;
+                return (
+                  <button
+                    key={slot.index}
+                    type="button"
+                    onClick={() => {
+                      setMediaTab('photo');
+                      setActivePhotoIndex(slot.index);
+                    }}
+                    className={`relative h-12 rounded border overflow-hidden flex flex-col items-center justify-center bg-light-surface-container-low transition-colors ${
+                      isActive
+                        ? 'border-light-primary ring-1 ring-light-primary'
+                        : 'border-light-outline-variant hover:border-light-primary/60'
+                    }`}
+                  >
+                    {slot.src ? (
+                      <AssetImage src={slot.src} alt={slot.label} className="w-full h-full object-cover" />
+                    ) : (
+                      <span className="material-symbols-outlined text-title-md text-light-outline" aria-hidden="true">
+                        image
+                      </span>
+                    )}
+                    <span className="absolute bottom-0 inset-x-0 bg-black/55 text-white font-mono text-[9px] py-0.5 text-center leading-none">
+                      Img {slot.index + 1}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setMediaTab('video')}
+                className={`h-12 rounded border flex flex-col items-center justify-center gap-0.5 bg-light-surface-container-low transition-colors ${
+                  mediaTab === 'video'
+                    ? 'border-light-primary ring-1 ring-light-primary text-light-primary'
+                    : 'border-light-outline-variant text-light-on-surface-variant'
+                }`}
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  videocam
+                </span>
+                <span className="font-mono text-[9px] leading-none">
+                  {piece.videoUrl ? '1 Video' : '360°'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMediaTab('cert')}
+                className={`h-12 rounded border flex flex-col items-center justify-center gap-0.5 bg-light-surface-container-low transition-colors ${
+                  mediaTab === 'cert'
+                    ? 'border-light-primary ring-1 ring-light-primary text-light-primary'
+                    : 'border-light-outline-variant text-light-on-surface-variant'
+                }`}
+              >
+                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                  verified
+                </span>
+                <span className="font-mono text-[9px] leading-none">Cert</span>
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-3 border-t border-light-surface-container bg-light-surface-container-low p-1 gap-1">
             {[
-              { id: 'photo' as const, label: 'Photo' },
-              { id: 'video' as const, label: '360° Video' },
-              { id: 'cert' as const, label: 'Lab Cert' },
+              { id: 'photo' as const, label: `Images (${uploadedPhotoCount}/3)` },
+              { id: 'video' as const, label: piece.videoUrl ? 'Video (1)' : '360° Video' },
+              { id: 'cert' as const, label: 'Certificate' },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -503,6 +698,178 @@ const JewelleryDetailContent: React.FC<{ piece: JewelleryItem }> = ({ piece }) =
             ))}
           </div>
         </section>
+
+        {/* Admin Media Manager (3 Images + 1 Video + Certificate + CSV Export) */}
+        {isAdmin && (
+          <section className="rounded-md border border-light-outline-variant bg-light-surface p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setMediaEditorOpen((v) => !v)}
+                className="flex items-center gap-2 text-left min-w-0"
+              >
+                <span className="material-symbols-outlined text-title-md text-light-primary shrink-0" aria-hidden="true">
+                  perm_media
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-label-lg text-light-on-surface truncate">
+                    3 Images · 1 Video · Certificate
+                  </span>
+                  <span className="font-body text-[11px] text-light-on-surface-variant truncate">
+                    {mediaEditorOpen ? 'Hide media & cert editor' : 'Edit URLs or upload files to PC space'}
+                  </span>
+                </div>
+              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => exportAdminStockCsv('jewellery')}
+                  className="px-2.5 py-1 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-[11px] text-light-primary hover:border-light-primary"
+                >
+                  Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMediaEditorOpen((v) => !v)}
+                  className="px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-[11px]"
+                >
+                  {mediaEditorOpen ? 'Close' : 'Edit Media'}
+                </button>
+              </div>
+            </div>
+
+            {mediaEditorOpen && (
+              <form onSubmit={handleSaveMediaEditor} className="flex flex-col gap-2 pt-2 border-t border-light-surface-container">
+                {[
+                  { label: 'Image 1 (Primary)', value: draftImage1, setter: setDraftImage1 },
+                  { label: 'Image 2', value: draftImage2, setter: setDraftImage2 },
+                  { label: 'Image 3', value: draftImage3, setter: setDraftImage3 },
+                ].map((imgField, idx) => (
+                  <div key={imgField.label} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-label text-[11px] text-light-on-surface-variant">
+                        {imgField.label}
+                      </span>
+                      <label className="font-label text-[11px] text-light-primary cursor-pointer hover:underline">
+                        Upload Photo {idx + 1}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) readFileAsDataUrl(f, (url) => imgField.setter(url));
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder={`https://cdn.ddeal.com/media/${piece.stockId}-${idx + 1}.jpg`}
+                      value={imgField.value}
+                      onChange={(e) => imgField.setter(e.target.value)}
+                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-light-on-surface"
+                    />
+                  </div>
+                ))}
+
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-[11px] text-light-on-surface-variant">
+                      Video (1 Slot · MP4 / 360° URL)
+                    </span>
+                    <label className="font-label text-[11px] text-light-primary cursor-pointer hover:underline">
+                      Upload Video
+                      <input
+                        type="file"
+                        accept="video/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) readFileAsDataUrl(f, (url) => setDraftVideoUrl(url));
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder={`https://cdn.ddeal.com/360/${piece.stockId}.mp4`}
+                    value={draftVideoUrl}
+                    onChange={(e) => setDraftVideoUrl(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-light-on-surface"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-[11px] text-light-on-surface-variant">Hallmark / Lab</span>
+                    <input
+                      type="text"
+                      value={draftHallmarkLab}
+                      onChange={(e) => setDraftHallmarkLab(e.target.value)}
+                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-[11px] text-light-on-surface"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-[11px] text-light-on-surface-variant">Certificate #</span>
+                    <input
+                      type="text"
+                      value={draftCertNumber}
+                      onChange={(e) => setDraftCertNumber(e.target.value)}
+                      className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-[11px] text-light-on-surface"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-label text-[11px] text-light-on-surface-variant">
+                      Certificate URL / PDF / Image
+                    </span>
+                    <label className="font-label text-[11px] text-light-primary cursor-pointer hover:underline">
+                      Upload Cert PDF/Img
+                      <input
+                        type="file"
+                        accept=".pdf,image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) readFileAsDataUrl(f, (url) => setDraftCertUrl(url));
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="https://www.igi.org/verify.php?r=..."
+                    value={draftCertUrl}
+                    onChange={(e) => setDraftCertUrl(e.target.value)}
+                    className="rounded border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 font-mono text-[11px] text-light-on-surface"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMediaEditorOpen(false)}
+                    className="px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm"
+                  >
+                    Save Media &amp; Cert
+                  </button>
+                </div>
+              </form>
+            )}
+          </section>
+        )}
 
         {/* Title & Pricing */}
         <section className="flex flex-col gap-gutter-sm border-b border-light-surface-container pb-4">

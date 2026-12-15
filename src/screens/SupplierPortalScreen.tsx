@@ -17,6 +17,11 @@ import {
   FANCY_OVERTONE_OPTIONS,
   resolveFancyDiamondColor,
 } from '../utils/fancyColor';
+import {
+  DIAMOND_MILKY_OPTIONS,
+  DIAMOND_SHADE_OPTIONS,
+  resolveDiamondShadeMilkyBgm,
+} from '../utils/bgm';
 
 type SupplierTab = 'portal' | 'upload' | 'stock' | 'payout';
 type UploadMethod = 'csv' | 'ftp' | 'sftp' | 'api';
@@ -30,11 +35,11 @@ const SUPPLIER_CSV_TEMPLATES: Record<
   Diamonds: {
     fileName: 'ddeal_supplier_diamonds_full_template.csv',
     headers:
-      'StockID,Origin,Shape,Carat,Color,FancyColor,FancyIntensity,FancyOvertone,Clarity,Cut,Polish,Symmetry,Fluorescence,Shade,BGM,Lab,CertNumber,Status,Location,Measurements,DepthPct,TablePct,CrownAngle,CrownHeight,PavilionAngle,PavilionDepth,Girdle,Culet,BlackInclusion,WhiteInclusion,OpenInclusion,EyeClean,RapPct,CashPct,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
+      'StockID,Origin,Shape,Carat,Color,FancyColor,FancyIntensity,FancyOvertone,Clarity,Cut,Polish,Symmetry,Fluorescence,Shade,Milky,BGM,Lab,CertNumber,Status,Location,Measurements,DepthPct,TablePct,CrownAngle,CrownHeight,PavilionAngle,PavilionDepth,Girdle,Culet,BlackInclusion,WhiteInclusion,OpenInclusion,EyeClean,RapPct,CashPct,PricePerCarat,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
     sample:
-      'SUP-88901,Natural,Round,1.55,D,,,,VVS1,EX,EX,EX,None,None,No,GIA,6492018999,Available,Mumbai,7.41 x 7.44 x 4.58 mm,61.6,57,34.5,15.0,40.8,43.0,Medium,None,None,None,None,Yes,-25,-2,8160,12650,https://cdn.ddeal.com/SUP-88901.jpg,https://cdn.ddeal.com/360/SUP-88901.mp4,https://www.gia.edu/report-check?reportno=6492018999,Supplier Stock\n' +
-      'SUP-88902,Natural,Radiant,2.10,Fancy Intense Orangy Yellow,Yellow,Intense,Orangy,VS1,EX,EX,EX,Faint,None,No,GIA,6492019002,Available,Mumbai,8.35 x 6.42 x 4.38 mm,68.2,63,34.4,14.2,40.9,43.3,Medium,None,None,None,None,Yes,,-2,14500,30450,https://cdn.ddeal.com/SUP-88902.jpg,https://cdn.ddeal.com/360/SUP-88902.mp4,https://www.gia.edu/report-check?reportno=6492019002,Fancy Yellow',
-    note: 'Includes all 40 Diamond columns. White diamonds use RapPct or PricePerCarat; Fancy Color stones ignore Rapaport and calculate directly from PricePerCarat ($/ct × Carat = TotalPrice).',
+      'SUP-88901,Natural,Round,1.55,D,,,,VVS1,EX,EX,EX,None,None,None,No,GIA,6492018999,Available,Mumbai,7.41 x 7.44 x 4.58 mm,61.6,57,34.5,15.0,40.8,43.0,Medium,None,None,None,None,Yes,-25,-2,8160,12650,https://cdn.ddeal.com/SUP-88901.jpg,https://cdn.ddeal.com/360/SUP-88901.mp4,https://www.gia.edu/report-check?reportno=6492018999,Supplier Stock\n' +
+      'SUP-88902,Natural,Radiant,2.10,Fancy Intense Orangy Yellow,Yellow,Intense,Orangy,VS1,EX,EX,EX,Faint,None,None,No,GIA,6492019002,Available,Mumbai,8.35 x 6.42 x 4.38 mm,68.2,63,34.4,14.2,40.9,43.3,Medium,None,None,None,None,Yes,,-2,14500,30450,https://cdn.ddeal.com/SUP-88902.jpg,https://cdn.ddeal.com/360/SUP-88902.mp4,https://www.gia.edu/report-check?reportno=6492019002,Fancy Yellow',
+    note: 'Includes Shade & Milky columns (Shade=None & Milky=None auto-sets No BGM; any other value marks BGM). White diamonds use RapPct or PricePerCarat; Fancy Color stones calculate from PricePerCarat.',
   },
   Gems: {
     fileName: 'ddeal_supplier_gems_full_template.csv',
@@ -47,10 +52,10 @@ const SUPPLIER_CSV_TEMPLATES: Record<
   Jewellery: {
     fileName: 'ddeal_supplier_jewellery_full_template.csv',
     headers:
-      'StockID,Category,Title,Metal,SettingStyle,TotalCarat,CenterStone,SideStones,GrossWeight,Sizing,HallmarkLab,CertNumber,Status,Location,AvailabilityLabel,TotalPrice,ImageLink,VideoLink,CertLink,BadgeTag',
+      'StockID,Category,Origin,Title,Metal,SettingStyle,TotalCarat,CenterStone,SideStones,GrossWeight,Sizing,HallmarkLab,CertNumber,Status,Location,AvailabilityLabel,TotalPrice,ImageLink,ImageLink2,ImageLink3,VideoLink,CertLink,BadgeTag',
     sample:
-      'SUP-J5188,Bracelet,5.00 ctw Diamond Tennis Bracelet,18K White Gold,4-Prong Basket,5.00,E-F VS1 Natural Round,100% Natural EX Cut,11.4 g,7.0 inch,IGI,4920118,Available,Mumbai,In Vault · Ready to Ship,6850,https://cdn.ddeal.com/SUP-J5188.jpg,https://cdn.ddeal.com/360/SUP-J5188.mp4,https://www.igi.org/verify.php?r=4920118,Supplier Jewellery',
-    note: 'Includes Category, Title, Metal, Setting, Weights, Sizing, Hallmark & Media URLs.',
+      'SUP-J5188,Bracelet,Natural,5.00 ctw Diamond Tennis Bracelet,18K White Gold,4-Prong Basket,5.00,E-F VS1 Natural Round,100% Natural EX Cut,11.4 g,7.0 inch,IGI,4920118,Available,Mumbai,In Vault · Ready to Ship,6850,https://cdn.ddeal.com/SUP-J5188-1.jpg,https://cdn.ddeal.com/SUP-J5188-2.jpg,https://cdn.ddeal.com/SUP-J5188-3.jpg,https://cdn.ddeal.com/360/SUP-J5188.mp4,https://www.igi.org/verify.php?r=4920118,Supplier Jewellery',
+    note: 'Includes 3 Images (ImageLink, ImageLink2, ImageLink3), 1 Video (VideoLink) & Certificate (CertLink).',
   },
 };
 
@@ -92,10 +97,10 @@ export const SupplierPortalScreen: React.FC = () => {
   const [csvDiamondOrigin, setCsvDiamondOrigin] = useState<'auto' | 'Natural' | 'Lab-Grown'>('auto');
   const [csvDiamondPriceMode, setCsvDiamondPriceMode] = useState<'auto' | 'rap' | 'perct'>('auto');
   const [uploadStatusMsg, setUploadStatusMsg] = useState<string | null>(null);
-  const [ftpStatus, setFtpStatus] = useState('Auto-sync: Every 15m');
-  const [sftpStatus, setSftpStatus] = useState('Auto-sync: Every 15m');
-  const [apiStatus, setApiStatus] = useState('Last synced 12m ago · 1,420 active');
-  const [selectedSaleForInvoice, setSelectedSaleForInvoice] = useState('SAL-4410');
+  const [ftpStatus, setFtpStatus] = useState('Not synced yet');
+  const [sftpStatus, setSftpStatus] = useState('Not synced yet');
+  const [apiStatus, setApiStatus] = useState('Ready to sync');
+  const [selectedSaleForInvoice, setSelectedSaleForInvoice] = useState('');
   const [invoiceAttachMsg, setInvoiceAttachMsg] = useState('Attach PDF/JPG for settled sales');
 
   const [stockCatFilter, setStockCatFilter] = useState<StockCatFilter>('all');
@@ -129,7 +134,8 @@ export const SupplierPortalScreen: React.FC = () => {
   const [supSymmetry, setSupSymmetry] = useState('EX');
   const [supFluor, setSupFluor] = useState('None');
   const [supShade, setSupShade] = useState('None');
-  const [supBgm, setSupBgm] = useState(false);
+  const [supMilky, setSupMilky] = useState('None');
+  const supAutoBgm = resolveDiamondShadeMilkyBgm({ shade: supShade, milky: supMilky });
   const [supLab, setSupLab] = useState('GIA');
   const [supLocation, setSupLocation] = useState('Mumbai');
   const [supMeasurements, setSupMeasurements] = useState('');
@@ -150,6 +156,8 @@ export const SupplierPortalScreen: React.FC = () => {
   const [supTotalPrice, setSupTotalPrice] = useState('');
   const [supCashPct, setSupCashPct] = useState('');
   const [supImageLink, setSupImageLink] = useState('');
+  const [supImageLink2, setSupImageLink2] = useState('');
+  const [supImageLink3, setSupImageLink3] = useState('');
   const [supVideoLink, setSupVideoLink] = useState('');
   const [supCertLink, setSupCertLink] = useState('');
   const [supShowFullSpecs, setSupShowFullSpecs] = useState(false);
@@ -520,6 +528,8 @@ export const SupplierPortalScreen: React.FC = () => {
       spec: supSpec,
       basePrice: Number(supTotalPrice),
       imageLink: supImageLink,
+      imageLink2: effectiveUploadCategory === 'Jewellery' ? supImageLink2 : undefined,
+      imageLink3: effectiveUploadCategory === 'Jewellery' ? supImageLink3 : undefined,
       videoLink: supVideoLink,
       certLink: supCertLink,
       location: supLocation,
@@ -537,8 +547,9 @@ export const SupplierPortalScreen: React.FC = () => {
       polish: supPolish,
       symmetry: supSymmetry,
       fluorescence: supFluor,
-      shade: supShade,
-      bgm: supBgm,
+      shade: supAutoBgm.shade,
+      milky: supAutoBgm.milky,
+      bgm: supAutoBgm.bgm,
       depthPct: supDepthPct ? parseFloat(supDepthPct) : undefined,
       tablePct: supTablePct ? parseFloat(supTablePct) : undefined,
       crownAngle: supCrownAngle ? parseFloat(supCrownAngle) : undefined,
@@ -572,11 +583,15 @@ export const SupplierPortalScreen: React.FC = () => {
     setSupTotalPrice('');
     setSupCashPct('');
     setSupImageLink('');
+    setSupImageLink2('');
+    setSupImageLink3('');
     setSupVideoLink('');
     setSupCertLink('');
     setSupFancyColor('');
     setSupFancyIntensity('');
     setSupFancyOvertone('None');
+    setSupShade('None');
+    setSupMilky('None');
   };
 
   const openPriceEditor = (item: SupplierStockItem) => {
@@ -701,12 +716,18 @@ export const SupplierPortalScreen: React.FC = () => {
               <div className="flex items-start justify-between gap-gutter-sm">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-12 h-12 rounded-full bg-light-primary text-light-on-primary font-title text-title-md flex items-center justify-center shrink-0">
-                    MS
+                    {(activeSupplierUploadPermission.supplierName || 'SP')
+                      .split(' ')
+                      .filter(Boolean)
+                      .map((w) => w[0])
+                      .join('')
+                      .slice(0, 2)
+                      .toUpperCase()}
                   </div>
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">
                       <h2 className="font-title text-title-md text-light-on-surface truncate">
-                        Mehta Sightholders
+                        {activeSupplierUploadPermission.supplierName || 'Supplier Account'}
                       </h2>
                       <span
                         className="material-symbols-outlined text-body-md text-light-primary shrink-0"
@@ -716,10 +737,10 @@ export const SupplierPortalScreen: React.FC = () => {
                       </span>
                     </div>
                     <span className="font-body text-label-sm text-light-on-surface-variant truncate">
-                      Mumbai · Antwerp · Blind Feed Partner
+                      Blind Feed Partner
                     </span>
                     <span className="font-mono text-mono-sm text-light-primary tabular-nums">
-                      ID: SUP-MUM-02
+                      ID: {activeSupplierUploadPermission.supplierCode || 'SUPPLIER'}
                     </span>
                   </div>
                 </div>
@@ -730,7 +751,7 @@ export const SupplierPortalScreen: React.FC = () => {
                       : 'bg-light-secondary-container text-light-on-secondary-container'
                   }`}
                 >
-                  {expiredCount > 0 ? 'KYC Expired' : 'KYC Verified'}
+                  {expiredCount > 0 ? 'KYC Expired' : 'KYC Active'}
                 </span>
               </div>
 
@@ -752,7 +773,7 @@ export const SupplierPortalScreen: React.FC = () => {
                   className="rounded bg-light-surface-container-low py-2 px-1 hover:bg-light-surface-container"
                 >
                   <div className="font-mono text-mono-md text-light-on-surface tabular-nums">
-                    {allowedStock.length + 1414}
+                    {allowedStock.length}
                   </div>
                   <div className="font-label text-label-sm text-light-on-surface-variant">Listed</div>
                 </button>
@@ -761,7 +782,9 @@ export const SupplierPortalScreen: React.FC = () => {
                   onClick={() => setTxnFilter('memo')}
                   className="rounded bg-light-surface-container-low py-2 px-1 hover:bg-light-surface-container"
                 >
-                  <div className="font-mono text-mono-md text-light-primary tabular-nums">18</div>
+                  <div className="font-mono text-mono-md text-light-primary tabular-nums">
+                    {supplierTransactions.filter((tx) => tx.type === 'memo').length}
+                  </div>
                   <div className="font-label text-label-sm text-light-on-surface-variant">On Memo</div>
                 </button>
                 <button
@@ -769,12 +792,16 @@ export const SupplierPortalScreen: React.FC = () => {
                   onClick={() => setTxnFilter('hold')}
                   className="rounded bg-light-surface-container-low py-2 px-1 hover:bg-light-surface-container"
                 >
-                  <div className="font-mono text-mono-md text-light-tertiary tabular-nums">6</div>
+                  <div className="font-mono text-mono-md text-light-tertiary tabular-nums">
+                    {supplierTransactions.filter((tx) => tx.type === 'hold').length}
+                  </div>
                   <div className="font-label text-label-sm text-light-on-surface-variant">Holds</div>
                 </button>
                 <div className="rounded bg-light-surface-container-low py-2 px-1">
-                  <div className="font-mono text-mono-md text-light-primary tabular-nums">99.2%</div>
-                  <div className="font-label text-label-sm text-light-on-surface-variant">QC Pass</div>
+                  <div className="font-mono text-mono-md text-light-primary tabular-nums">
+                    {allowedStock.filter((s) => s.live).length}
+                  </div>
+                  <div className="font-label text-label-sm text-light-on-surface-variant">Live</div>
                 </div>
               </div>
             </section>
@@ -1440,25 +1467,27 @@ export const SupplierPortalScreen: React.FC = () => {
                       </span>
                       <div className="flex flex-col min-w-0">
                         <span className="font-title text-label-md text-light-on-surface truncate">
-                          FTP · Mehta Sightholders
+                          FTP · {activeSupplierUploadPermission.supplierName || 'Supplier Feed'}
                         </span>
                         <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                          ftp://ftp.mehtasight.in:21
+                          ftp://feeds.ddeal.trade:21
                         </span>
                       </div>
                     </div>
                     <span className="shrink-0 px-2 py-0.5 rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-                      Connected
+                      Ready
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-gutter-sm rounded bg-light-surface-container-low px-3 py-2">
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">Username</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">mum_02_ftp</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">
+                        {(activeSupplierUploadPermission.supplierCode || 'supplier').toLowerCase()}_ftp
+                      </span>
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">Feed Path</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">/mum_vault.csv</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">/stock_feed.csv</span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-gutter-sm">
@@ -1468,8 +1497,8 @@ export const SupplierPortalScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setFtpStatus('Pulled 1,420 lots · Just now');
-                        showToast('FTP feed pulled successfully');
+                        setFtpStatus('Checked · Just now');
+                        showToast('FTP feed checked');
                       }}
                       className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
                     >
@@ -1494,10 +1523,10 @@ export const SupplierPortalScreen: React.FC = () => {
                       </span>
                       <div className="flex flex-col min-w-0">
                         <span className="font-title text-label-md text-light-on-surface truncate">
-                          SFTP · Mehta Sightholders
+                          SFTP · {activeSupplierUploadPermission.supplierName || 'Supplier Feed'}
                         </span>
                         <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                          sftp://sftp.mehtasight.in:2222
+                          sftp://feeds.ddeal.trade:2222
                         </span>
                       </div>
                     </div>
@@ -1508,11 +1537,13 @@ export const SupplierPortalScreen: React.FC = () => {
                   <div className="grid grid-cols-2 gap-gutter-sm rounded bg-light-surface-container-low px-3 py-2">
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">Username</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">mum_02_sftp</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">
+                        {(activeSupplierUploadPermission.supplierCode || 'supplier').toLowerCase()}_sftp
+                      </span>
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">Feed Path</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">/sftp/mum_vault.csv</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">/sftp/stock_feed.csv</span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-gutter-sm">
@@ -1522,8 +1553,8 @@ export const SupplierPortalScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setSftpStatus('SSH synced 1,420 lots · Just now');
-                        showToast('SFTP encrypted sync complete');
+                        setSftpStatus('SSH checked · Just now');
+                        showToast('SFTP connection checked');
                       }}
                       className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
                     >
@@ -1548,25 +1579,27 @@ export const SupplierPortalScreen: React.FC = () => {
                       </span>
                       <div className="flex flex-col min-w-0">
                         <span className="font-title text-label-md text-light-on-surface truncate">
-                          API · Mehta Sightholders
+                          API · {activeSupplierUploadPermission.supplierName || 'Supplier Feed'}
                         </span>
                         <span className="font-mono text-mono-sm text-light-on-surface-variant truncate">
-                          https://api.mehtasight.in/v2
+                          https://api.ddeal.trade/v2/supplier
                         </span>
                       </div>
                     </div>
                     <span className="shrink-0 px-2 py-0.5 rounded-sm bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm">
-                      Live
+                      Ready
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-gutter-sm rounded bg-light-surface-container-low px-3 py-2">
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">API Key</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">MUM-4410-LIVE</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">Assigned by Admin</span>
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="font-label text-label-sm text-light-on-surface-variant">Supplier ID</span>
-                      <span className="font-mono text-mono-sm text-light-on-surface truncate">SUP-MUM-02</span>
+                      <span className="font-mono text-mono-sm text-light-on-surface truncate">
+                        {activeSupplierUploadPermission.supplierCode || 'SUPPLIER'}
+                      </span>
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-gutter-sm">
@@ -1576,7 +1609,7 @@ export const SupplierPortalScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setApiStatus('Synced just now · 1,420 active');
+                        setApiStatus(`Synced just now · ${allowedStock.length} active`);
                         showToast('REST API inventory synchronized');
                       }}
                       className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container"
@@ -1826,15 +1859,41 @@ export const SupplierPortalScreen: React.FC = () => {
                   {activeSupplierUploadPermission.allowMediaAndCerts ? (
                     <>
                       <label className="col-span-2 flex flex-col gap-1">
-                        <span className="font-label text-[11px] text-light-on-surface-variant">Image Link (URL)</span>
+                        <span className="font-label text-[11px] text-light-on-surface-variant">
+                          {effectiveUploadCategory === 'Jewellery' ? 'Image 1 Link (Primary URL)' : 'Image Link (URL)'}
+                        </span>
                         <input
                           type="url"
-                          placeholder="https://cdn.ddeal.com/media/SUP-99105.jpg"
+                          placeholder="https://cdn.ddeal.com/media/SUP-99105-1.jpg"
                           value={supImageLink}
                           onChange={(e) => setSupImageLink(e.target.value)}
                           className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
                         />
                       </label>
+                      {effectiveUploadCategory === 'Jewellery' && (
+                        <>
+                          <label className="flex flex-col gap-1">
+                            <span className="font-label text-[11px] text-light-on-surface-variant">Image 2 Link (URL)</span>
+                            <input
+                              type="url"
+                              placeholder="https://cdn.ddeal.com/media/SUP-99105-2.jpg"
+                              value={supImageLink2}
+                              onChange={(e) => setSupImageLink2(e.target.value)}
+                              className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1">
+                            <span className="font-label text-[11px] text-light-on-surface-variant">Image 3 Link (URL)</span>
+                            <input
+                              type="url"
+                              placeholder="https://cdn.ddeal.com/media/SUP-99105-3.jpg"
+                              value={supImageLink3}
+                              onChange={(e) => setSupImageLink3(e.target.value)}
+                              className="rounded border border-light-outline-variant bg-light-surface-container-low px-2 py-1.5 font-mono text-label-sm"
+                            />
+                          </label>
+                        </>
+                      )}
                       <label className="flex flex-col gap-1">
                         <span className="font-label text-[11px] text-light-on-surface-variant">Video 360° URL</span>
                         <input
@@ -1864,6 +1923,44 @@ export const SupplierPortalScreen: React.FC = () => {
 
                   {effectiveUploadCategory === 'Diamonds' && (
                     <>
+                      <div className="col-span-2 grid grid-cols-3 gap-1.5 items-end rounded border border-light-outline-variant bg-light-surface-container-low p-2">
+                        <label className="flex flex-col gap-0.5">
+                          <span className="font-label text-[10px] text-light-on-surface-variant">Shade</span>
+                          <select
+                            value={supShade}
+                            onChange={(e) => setSupShade(e.target.value)}
+                            className="rounded border border-light-outline-variant bg-light-surface px-1.5 py-1 font-body text-label-sm"
+                          >
+                            {DIAMOND_SHADE_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="flex flex-col gap-0.5">
+                          <span className="font-label text-[10px] text-light-on-surface-variant">Milky</span>
+                          <select
+                            value={supMilky}
+                            onChange={(e) => setSupMilky(e.target.value)}
+                            className="rounded border border-light-outline-variant bg-light-surface px-1.5 py-1 font-body text-label-sm"
+                          >
+                            {DIAMOND_MILKY_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>{opt}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <div className="flex flex-col gap-0.5">
+                          <span className="font-label text-[10px] text-light-on-surface-variant">Auto BGM</span>
+                          <div
+                            className={`rounded border px-1.5 py-1 font-label text-label-sm text-center ${
+                              supAutoBgm.isNoBgm
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                : 'border-amber-300 bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            {supAutoBgm.isNoBgm ? 'No BGM' : 'Has BGM'}
+                          </div>
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setSupShowFullSpecs((p) => !p)}
@@ -1954,10 +2051,22 @@ export const SupplierPortalScreen: React.FC = () => {
                             </div>
                           </label>
                           <label className="flex flex-col gap-0.5">
-                            <span className="font-label text-[10px] text-light-on-surface-variant">Fluor / Shade</span>
+                            <span className="font-label text-[10px] text-light-on-surface-variant">Fluorescence</span>
+                            <input type="text" value={supFluor} onChange={(e) => setSupFluor(e.target.value)} className="rounded border border-light-outline-variant bg-light-surface-container-low px-1.5 py-1 font-body text-label-sm" />
+                          </label>
+                          <label className="flex flex-col gap-0.5">
+                            <span className="font-label text-[10px] text-light-on-surface-variant">Shade / Milky</span>
                             <div className="grid grid-cols-2 gap-1">
-                              <input type="text" value={supFluor} onChange={(e) => setSupFluor(e.target.value)} className="rounded border border-light-outline-variant bg-light-surface-container-low px-1.5 py-1 font-body text-label-sm" />
-                              <input type="text" value={supShade} onChange={(e) => setSupShade(e.target.value)} className="rounded border border-light-outline-variant bg-light-surface-container-low px-1.5 py-1 font-body text-label-sm" />
+                              <select value={supShade} onChange={(e) => setSupShade(e.target.value)} className="rounded border border-light-outline-variant bg-light-surface-container-low px-1.5 py-1 font-body text-label-sm">
+                                {DIAMOND_SHADE_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                              <select value={supMilky} onChange={(e) => setSupMilky(e.target.value)} className="rounded border border-light-outline-variant bg-light-surface-container-low px-1.5 py-1 font-body text-label-sm">
+                                {DIAMOND_MILKY_OPTIONS.map((opt) => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
                             </div>
                           </label>
                           <label className="flex flex-col gap-0.5">
@@ -2012,10 +2121,17 @@ export const SupplierPortalScreen: React.FC = () => {
                               <input type="checkbox" checked={supEyeClean} onChange={(e) => setSupEyeClean(e.target.checked)} className="accent-light-primary" />
                               Eye Clean
                             </label>
-                            <label className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface">
-                              <input type="checkbox" checked={supBgm} onChange={(e) => setSupBgm(e.target.checked)} className="accent-light-primary" />
-                              BGM
-                            </label>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-label text-label-sm ${
+                                supAutoBgm.isNoBgm
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                  : 'border-amber-300 bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {supAutoBgm.isNoBgm
+                                ? 'Auto: No BGM (Shade & Milky None)'
+                                : `Auto: BGM (${supAutoBgm.shade} / ${supAutoBgm.milky})`}
+                            </span>
                           </div>
                         </div>
                       )}
@@ -2339,7 +2455,13 @@ export const SupplierPortalScreen: React.FC = () => {
                                   ]
                                 : []),
                               { label: 'Cut / Pol / Sym', val: `${item.cut || 'EX'} / ${item.polish || 'EX'} / ${item.symmetry || 'EX'}` },
-                              { label: 'Fluor / Shade', val: `${item.fluorescence || 'None'} · ${item.bgm ? item.shade || 'BGM' : 'No BGM'}` },
+                              {
+                                label: 'Fluor / Shade / Milky',
+                                val: (() => {
+                                  const sm = resolveDiamondShadeMilkyBgm({ shade: item.shade, milky: item.milky });
+                                  return `${item.fluorescence || 'None'} · ${sm.isNoBgm && !item.bgm ? 'No BGM' : `BGM (${sm.shade}/${sm.milky})`}`;
+                                })(),
+                              },
                               { label: 'Measurements', val: item.measurements || '—' },
                               { label: 'Depth / Table', val: `${item.depthPct ?? '—'}% / ${item.tablePct ?? '—'}%` },
                               { label: 'Crown Ang / Ht', val: `${item.crownAngle ?? '—'}° / ${item.crownHeight ?? '—'}%` },
@@ -2705,19 +2827,19 @@ export const SupplierPortalScreen: React.FC = () => {
                     <div className="flex items-center justify-between gap-1">
                       <dt className="font-label text-label-sm text-light-on-surface-variant">Sale Ref</dt>
                       <dd className="font-mono text-mono-sm text-light-on-surface">
-                        {activeInvoice?.saleRef || 'SAL-4410'}
+                        {activeInvoice?.saleRef || '—'}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-1">
                       <dt className="font-label text-label-sm text-light-on-surface-variant">Stock</dt>
                       <dd className="font-mono text-mono-sm text-light-on-surface">
-                        {activeInvoice?.stockId || 'SUP-88421'}
+                        {activeInvoice?.stockId || '—'}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-1">
                       <dt className="font-label text-label-sm text-light-on-surface-variant">Stone</dt>
                       <dd className="font-label text-label-sm text-light-on-surface truncate">
-                        {activeInvoice?.stoneTitle || '1.52 ct D VVS1'}
+                        {activeInvoice?.stoneTitle || 'No invoice selected'}
                       </dd>
                     </div>
                     <div className="flex items-center justify-between gap-1">

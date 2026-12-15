@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized admin user record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "RegisteredUser": {
+      "title": "RegisteredUser",
+      "description": "Trade account record (Admin, Buyer, Company, or Supplier) with RBAC and KYC fields.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 80 },
+        "password": { "type": "string", "maxLength": 120 },
+        "accountType": { "type": "string", "enum": ["Customer", "Company", "Supplier"] },
+        "fullName": { "type": "string", "maxLength": 140 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "country": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["buyer", "admin", "supplier"] },
+        "approved": { "type": "boolean" },
+        "blocked": { "type": "boolean" },
+        "blockedAt": { "type": "string", "maxLength": 60 },
+        "tradeLicenseNo": { "type": "string", "maxLength": 80 },
+        "gstNo": { "type": "string", "maxLength": 80 },
+        "panNo": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 300 },
+        "stockCategory": { "type": "string", "maxLength": 80 },
+        "feedMethod": { "type": "string", "maxLength": 80 },
+        "deskCode": { "type": "string", "maxLength": 60 },
+        "approvalLimit": { "type": "string", "maxLength": 80 },
+        "hubs": { "type": "string", "maxLength": 160 },
+        "adminTitle": { "type": "string", "maxLength": 120 },
+        "docExpiries": { "type": "object" },
+        "docFiles": { "type": "object" },
+        "userCreatedAt": { "type": "string", "maxLength": 60 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "accountType", "fullName", "email", "role", "approved", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "DiamondItem": {
+      "title": "DiamondItem",
+      "description": "Shared wholesale diamond lot in catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stockId": { "type": "string", "maxLength": 80 },
+        "origin": { "type": "string", "enum": ["Natural", "Lab-Grown"] },
+        "shape": { "type": "string", "maxLength": 60 },
+        "carat": { "type": "number" },
+        "color": { "type": "string", "maxLength": 80 },
+        "fancyColor": { "type": "string", "maxLength": 60 },
+        "fancyIntensity": { "type": "string", "maxLength": 60 },
+        "fancyOvertone": { "type": "string", "maxLength": 60 },
+        "clarity": { "type": "string", "maxLength": 30 },
+        "cut": { "type": "string", "maxLength": 30 },
+        "polish": { "type": "string", "maxLength": 30 },
+        "symmetry": { "type": "string", "maxLength": 30 },
+        "fluorescence": { "type": "string", "maxLength": 60 },
+        "shade": { "type": "string", "maxLength": 60 },
+        "bgm": { "type": "boolean" },
+        "lab": { "type": "string", "maxLength": 40 },
+        "certNumber": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Available", "Memo"] },
+        "location": { "type": "string", "maxLength": 80 },
+        "measurements": { "type": "string", "maxLength": 100 },
+        "depthPct": { "type": "number" },
+        "tablePct": { "type": "number" },
+        "crownAngle": { "type": "number" },
+        "crownHeight": { "type": "number" },
+        "pavilionAngle": { "type": "number" },
+        "pavilionDepth": { "type": "number" },
+        "girdle": { "type": "string", "maxLength": 60 },
+        "culet": { "type": "string", "maxLength": 40 },
+        "blackInclusion": { "type": "string", "maxLength": 60 },
+        "whiteInclusion": { "type": "string", "maxLength": 60 },
+        "openInclusion": { "type": "string", "maxLength": 60 },
+        "eyeClean": { "type": "boolean" },
+        "rapPct": { "type": "number" },
+        "cashPct": { "type": "number" },
+        "rapListPrice": { "type": "number" },
+        "pricePerCarat": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "image": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "certUrl": { "type": "string", "maxLength": 500 },
+        "badgeTag": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["catalog"] },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stockId", "origin", "shape", "carat", "color", "clarity", "status", "totalPrice", "visibility", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "GemstoneItem": {
+      "title": "GemstoneItem",
+      "description": "Shared colored gemstone lot in catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stockId": { "type": "string", "maxLength": 80 },
+        "variety": { "type": "string", "maxLength": 80 },
+        "carat": { "type": "number" },
+        "colorTone": { "type": "string", "maxLength": 80 },
+        "origin": { "type": "string", "maxLength": 80 },
+        "treatment": { "type": "string", "maxLength": 80 },
+        "cutShape": { "type": "string", "maxLength": 80 },
+        "measurements": { "type": "string", "maxLength": 100 },
+        "transparency": { "type": "string", "maxLength": 60 },
+        "lab": { "type": "string", "maxLength": 40 },
+        "certNumber": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Available", "Memo"] },
+        "location": { "type": "string", "maxLength": 80 },
+        "pricePerCarat": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "image": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "certUrl": { "type": "string", "maxLength": 500 },
+        "badgeTag": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["catalog"] },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stockId", "variety", "carat", "status", "totalPrice", "visibility", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "JewelleryItem": {
+      "title": "JewelleryItem",
+      "description": "Shared certified jewellery piece in catalog.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stockId": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 80 },
+        "origin": { "type": "string", "enum": ["Natural", "Lab-Grown"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "metal": { "type": "string", "maxLength": 80 },
+        "settingStyle": { "type": "string", "maxLength": 80 },
+        "totalCarat": { "type": "number" },
+        "centerStone": { "type": "string", "maxLength": 160 },
+        "sideStones": { "type": "string", "maxLength": 160 },
+        "grossWeight": { "type": "string", "maxLength": 60 },
+        "sizing": { "type": "string", "maxLength": 60 },
+        "hallmarkLab": { "type": "string", "maxLength": 60 },
+        "certNumber": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Available", "Memo"] },
+        "location": { "type": "string", "maxLength": 80 },
+        "availabilityLabel": { "type": "string", "maxLength": 120 },
+        "totalPrice": { "type": "number" },
+        "image": { "type": "string", "maxLength": 500 },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "certUrl": { "type": "string", "maxLength": 500 },
+        "badgeTag": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["catalog"] },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "stockId", "category", "title", "status", "totalPrice", "visibility", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "AppConfigDoc": {
+      "title": "AppConfigDoc",
+      "description": "Shared non-PII platform configuration (custom jewellery filters, Rapaport grids, global trade settings).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "visibility": { "type": "string", "enum": ["catalog"] },
+        "payload": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "visibility", "payload", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "TradeRecordDoc": {
+      "title": "TradeRecordDoc",
+      "description": "Owner-scoped and Admin-accessible trade document (holds, memos, offers, orders, KYC, permissions, markups, supplier docs, chat).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "maxLength": 60 },
+        "payload": { "type": "object" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "payload", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "UserWorkspaceDoc": {
+      "title": "UserWorkspaceDoc",
+      "description": "Per-user watchlist and bag state.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "watchlistIds": { "type": "array", "maxLength": 500 },
+        "bagIds": { "type": "array", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "watchlistIds", "bagIds", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role authorizations."
+    },
+    "/users/{userDocId}": {
+      "schema": { "$ref": "#/entities/RegisteredUser" },
+      "description": "Registered buyer, company, supplier, and admin user accounts."
+    },
+    "/diamonds/{diamondId}": {
+      "schema": { "$ref": "#/entities/DiamondItem" },
+      "description": "Shared wholesale diamond inventory."
+    },
+    "/gemstones/{gemId}": {
+      "schema": { "$ref": "#/entities/GemstoneItem" },
+      "description": "Shared colored gemstone inventory."
+    },
+    "/jewellery/{jewelleryId}": {
+      "schema": { "$ref": "#/entities/JewelleryItem" },
+      "description": "Shared certified jewellery inventory."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfigDoc" },
+      "description": "Shared platform settings, custom jewellery filter options, and Rapaport grids."
+    },
+    "/supplier_feeds/{feedId}": {
+      "schema": { "$ref": "#/entities/AppConfigDoc" },
+      "description": "Configured supplier feed sources."
+    },
+    "/kyc_applicants/{applicantId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Pending and reviewed KYC applicants."
+    },
+    "/holds/{holdId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Active stone and jewellery holds."
+    },
+    "/memos/{memoId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Memo consignments and admin approvals."
+    },
+    "/offers/{offerId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Buyer offers and admin counter-offers."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Confirmed wholesale orders."
+    },
+    "/chat_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Trade desk chat messages."
+    },
+    "/client_markups/{ruleId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Per-client markup rules."
+    },
+    "/supplier_markups/{ruleId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Admin-only supplier markup rules."
+    },
+    "/customer_permissions/{permId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Per-customer feed and visibility permissions."
+    },
+    "/supplier_permissions/{permId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Per-supplier upload permissions."
+    },
+    "/supplier_requests/{reqId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Supplier upload permission requests."
+    },
+    "/supplier_stock/{itemId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Supplier portal uploaded lots."
+    },
+    "/supplier_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Supplier sales and settlement transactions."
+    },
+    "/supplier_invoices/{invId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Supplier payout invoices."
+    },
+    "/stock_batches/{batchId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Admin stock upload batch history."
+    },
+    "/admin_master_stock/{rowId}": {
+      "schema": { "$ref": "#/entities/TradeRecordDoc" },
+      "description": "Admin master memo and stock sync rows."
+    },
+    "/user_workspaces/{uid}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceDoc" },
+      "description": "Per-user watchlist and bag selections."
+    }
+  }
+}

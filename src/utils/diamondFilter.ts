@@ -1,4 +1,5 @@
 import { DiamondItem, DiamondSearchCriteria } from '../types';
+import { isNoneShadeOrMilky, resolveDiamondShadeMilkyBgm } from './bgm';
 import { extractFancyParts } from './fancyColor';
 
 const LOCATION_TO_COUNTRIES: Record<string, string[]> = {
@@ -156,14 +157,29 @@ export function filterDiamonds(
       return false;
     }
 
-    const cleanShade = (d.shade || 'None').trim();
-    if (criteria.noBgm && (d.bgm || cleanShade.toLowerCase() !== 'none')) {
+    const resolvedBgm = resolveDiamondShadeMilkyBgm({
+      shade: d.shade,
+      milky: d.milky,
+    });
+    const isActuallyNoBgm = !d.bgm && resolvedBgm.isNoBgm;
+    if (criteria.noBgm && !isActuallyNoBgm) {
       return false;
+    }
+
+    if (criteria.milky.length > 0) {
+      const matchesMilky = criteria.milky.some((m) =>
+        m.toLowerCase() === 'none'
+          ? isNoneShadeOrMilky(resolvedBgm.milky)
+          : resolvedBgm.milky.toLowerCase().includes(m.toLowerCase())
+      );
+      if (!matchesMilky) return false;
     }
 
     if (!criteria.noBgm && criteria.shadeContains.length > 0) {
       const matchesShade = criteria.shadeContains.some((s) =>
-        cleanShade.toLowerCase().includes(s.toLowerCase())
+        s.toLowerCase() === 'none'
+          ? isNoneShadeOrMilky(resolvedBgm.shade)
+          : resolvedBgm.shade.toLowerCase().includes(s.toLowerCase())
       );
       if (!matchesShade) return false;
     }
@@ -187,7 +203,7 @@ export function filterDiamonds(
     }
 
     if (q) {
-      const hay = `${d.stockId} ${d.origin} ${d.shape} ${d.color} ${d.fancyColor || ''} ${d.fancyIntensity || ''} ${d.fancyOvertone || ''} ${d.clarity} ${d.lab} ${d.certNumber} ${d.location} ${d.carat} ${d.badgeTag || ''}`.toLowerCase();
+      const hay = `${d.stockId} ${d.origin} ${d.shape} ${d.color} ${d.fancyColor || ''} ${d.fancyIntensity || ''} ${d.fancyOvertone || ''} ${d.clarity} ${d.lab} ${d.certNumber} ${d.location} ${d.carat} ${resolvedBgm.shade} ${resolvedBgm.milky} ${isActuallyNoBgm ? 'no bgm' : 'bgm'} ${d.badgeTag || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
 

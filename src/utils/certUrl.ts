@@ -42,12 +42,21 @@ export function getDirectCertUrl(
 
 export function isDirectVideoUrl(url?: string): boolean {
   if (!url) return false;
-  return /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url.trim());
+  const trimmed = url.trim();
+  return (
+    /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(trimmed) ||
+    /^data:video\//i.test(trimmed) ||
+    /^blob:/i.test(trimmed)
+  );
 }
 
 export function isDirectImageUrl(url?: string): boolean {
   if (!url) return false;
-  return /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url.trim());
+  const trimmed = url.trim();
+  return (
+    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(trimmed) ||
+    /^data:image\//i.test(trimmed)
+  );
 }
 
 export function isDirectPdfUrl(url?: string): boolean {

@@ -101,6 +101,12 @@ export const DiamondInventoryScreen: React.FC = () => {
       : null,
     diamondCriteria.labs.length > 0 ? diamondCriteria.labs.join('/') : null,
     diamondCriteria.noBgm ? 'No BGM' : null,
+    !diamondCriteria.noBgm && diamondCriteria.milky.length > 0
+      ? `Milky: ${diamondCriteria.milky.join('/')}`
+      : null,
+    !diamondCriteria.noBgm && diamondCriteria.shadeContains.length > 0
+      ? `Shade: ${diamondCriteria.shadeContains.join('/')}`
+      : null,
   ].filter(Boolean) as string[];
 
   return (
@@ -355,7 +361,10 @@ export const DiamondInventoryScreen: React.FC = () => {
                             {stone.cut} Cut · {stone.polish} Pol · {stone.symmetry} Sym · {stone.fluorescence}
                           </p>
                           <p className="font-mono text-mono-sm text-light-outline tabular-nums">
-                            {stone.measurements} · {stone.depthPct}% / {stone.tablePct}%
+                            {stone.measurements} · {stone.depthPct}% / {stone.tablePct}% ·{' '}
+                            {!stone.bgm && (!stone.shade || stone.shade === 'None') && (!stone.milky || stone.milky === 'None')
+                              ? 'No BGM'
+                              : `Shade: ${stone.shade || 'None'} · Milky: ${stone.milky || 'None'}`}
                           </p>
                         </>
                       ) : (

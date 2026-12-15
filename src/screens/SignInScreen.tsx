@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { ASSETS } from '../data/inventory';
 import { LanguageCode } from '../types';
 import { AssetImage } from '../components/AssetImage';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 
 export const SignInScreen: React.FC = () => {
   const { signIn, navigateTo, language, setLanguage, t } = useApp();
@@ -27,8 +28,11 @@ export const SignInScreen: React.FC = () => {
   return (
     <div className="min-h-screen w-full max-w-md mx-auto bg-light-background flex flex-col justify-between px-page-margin py-6">
       <div className="flex flex-col gap-gutter-lg pt-2">
-        {/* Language Selector Pill */}
-        <div className="flex justify-end">
+        {/* Top Install & Language Selector Bar */}
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <PWAInstallButton compact allowDesktopGuide />
+          </div>
           <label className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-3 py-1 cursor-pointer">
             <span className="material-symbols-outlined text-label-lg text-light-primary" aria-hidden="true">
               language
@@ -84,7 +88,7 @@ export const SignInScreen: React.FC = () => {
                 className="w-full rounded border border-light-outline-variant bg-light-surface-container-low px-3 py-2.5 font-body text-label-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:outline-none"
               />
               <p className="font-body text-label-sm text-light-on-surface-variant">
-                Sign in with your Admin ID or an approved User ID.
+                Sign in with your approved User ID.
               </p>
             </div>
 
@@ -163,19 +167,6 @@ export const SignInScreen: React.FC = () => {
               {t('Sign In')}
             </button>
 
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setUserId('admin');
-                  setPassword('admin2026');
-                  setErrorMsg('');
-                }}
-                className="w-full py-2 px-3 rounded border border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary"
-              >
-                Admin Desk (admin)
-              </button>
-            </div>
           </form>
         </section>
 

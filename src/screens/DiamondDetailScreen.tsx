@@ -90,7 +90,6 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
     rapaportRoundSheet,
     rapaportPearSheet,
     getBuyerDiamondPricing,
-    updateDiamondRapPct,
     removeStockItem,
     activeBuyerFeedPermission,
     adminMasterStock,
@@ -161,7 +160,6 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
   const [calcDisc, setCalcDisc] = useState<string>(initialCalc.disc);
   const [calcNet, setCalcNet] = useState<string>(initialCalc.net);
   const [calcTotal, setCalcTotal] = useState<string>(initialCalc.total);
-  const [detailRapPct, setDetailRapPct] = useState<string>(initialCalc.disc);
 
   useEffect(() => {
     setOfferAmount(String(Math.round(stonePricing.totalPrice * 0.972)));
@@ -178,7 +176,6 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
     setCalcDisc(next.disc);
     setCalcNet(next.net);
     setCalcTotal(next.total);
-    setDetailRapPct(next.disc);
   }, [
     stone.id,
     stone.origin,
@@ -769,8 +766,7 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
             </p>
           )}
           {!isBuyer || perm.showPrice ? (
-            <>
-              <div id="detail-pricing-block" className="flex items-center justify-between gap-2 pt-2">
+            <div id="detail-pricing-block" className="flex items-center justify-between gap-2 pt-2">
                 <div className="flex items-baseline gap-2.5 flex-wrap">
                   {!isFancyStone && (!isBuyer || perm.showRapAndCash) && (
                     <>
@@ -820,148 +816,7 @@ const DiamondDetailContent: React.FC<{ stone: DiamondItem }> = ({ stone }) => {
                     </span>
                   </button>
                 )}
-              </div>
-              {!isFancyStone && (!isBuyer || perm.showRapAndCash) && stoneRapListUsd > 0 && (() => {
-                const parsedPct = parseFloat(detailRapPct);
-                const safePct = Number.isFinite(parsedPct)
-                  ? Math.min(200, Math.max(-99.5, parsedPct))
-                  : stonePricing.rapPct ?? 0;
-                const previewPerCt = Math.max(1, Math.round(stoneRapListUsd * (1 + safePct / 100)));
-                const previewTotal = Math.max(1, Math.round(previewPerCt * stone.carat));
-                const originPresets =
-                  stone.origin === 'Lab-Grown'
-                    ? [-95, -90, -85, -80, -70]
-                    : [-50, -40, -30, -20, -10];
-                const isModified =
-                  stonePricing.rapPct !== undefined &&
-                  Math.abs(safePct - stonePricing.rapPct) >= 0.01;
-                const applyPctPreview = (nextPct: number) => {
-                  const clamped = Number(Math.min(200, Math.max(-99.5, nextPct)).toFixed(2));
-                  const nextStr = String(clamped);
-                  setDetailRapPct(nextStr);
-                  setCalcDisc(clamped.toFixed(2));
-                  syncFromRapAndDisc(calcCarat, calcShape, calcColor, calcClarity, clamped.toFixed(2));
-                };
-                return (
-                  <div
-                    id="white-rap-percentage-option"
-                    className="mt-1 rounded-md border border-light-outline-variant bg-light-surface-container-low p-3 flex flex-col gap-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-label text-label-sm text-light-primary">
-                        {stone.origin} White · Rap % Option
-                      </span>
-                      <span className="font-mono text-[11px] text-light-on-surface-variant tabular-nums">
-                        List ${stoneRapListUsd.toLocaleString('en-US')}/ct
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                      {originPresets.map((presetPct) => {
-                        const active = Math.abs(safePct - presetPct) < 0.01;
-                        return (
-                          <button
-                            key={presetPct}
-                            type="button"
-                            onClick={() => applyPctPreview(presetPct)}
-                            className={`shrink-0 px-2.5 py-1 rounded border font-mono text-label-sm tabular-nums ${
-                              active
-                                ? 'border-light-primary bg-light-primary text-light-on-primary'
-                                : 'border-light-outline-variant bg-light-surface text-light-on-surface'
-                            }`}
-                          >
-                            {presetPct > 0 ? `+${presetPct}` : presetPct}%
-                          </button>
-                        );
-                      })}
-                      {isModified && stonePricing.rapPct !== undefined && (
-                        <button
-                          type="button"
-                          onClick={() => applyPctPreview(stonePricing.rapPct!)}
-                          className="shrink-0 px-2 py-1 rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-primary hover:bg-light-surface-container"
-                        >
-                          Reset
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <label className="flex items-center gap-1.5 rounded border border-light-outline-variant bg-light-surface px-2.5 py-1.5 focus-within:border-light-primary">
-                        <span className="font-label text-label-sm text-light-on-surface-variant">
-                          Rap %
-                        </span>
-                        <input
-                          id="detail-white-rap-pct-input"
-                          type="number"
-                          step="0.5"
-                          min="-99.5"
-                          max="200"
-                          aria-label={`${stone.origin} White Rap percentage`}
-                          value={detailRapPct}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDetailRapPct(val);
-                            const num = parseFloat(val);
-                            if (Number.isFinite(num)) {
-                              setCalcDisc(num.toFixed(2));
-                              syncFromRapAndDisc(
-                                calcCarat,
-                                calcShape,
-                                calcColor,
-                                calcClarity,
-                                num.toFixed(2)
-                              );
-                            }
-                          }}
-                          className="w-16 text-right bg-transparent border-0 p-0 font-mono text-mono-sm text-light-on-surface tabular-nums focus:outline-none"
-                        />
-                        <span className="font-label text-label-sm text-light-on-surface-variant">%</span>
-                      </label>
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="text-right font-mono text-[12px] leading-tight tabular-nums">
-                          <div className="text-light-on-surface-variant">
-                            {formatMoney(previewPerCt, currency)}/ct
-                          </div>
-                          <div className="text-light-tertiary font-medium">
-                            {formatMoney(previewTotal, currency)}
-                          </div>
-                        </div>
-                        {isAdmin ? (
-                          <button
-                            type="button"
-                            id="apply-detail-rap-pct-btn"
-                            onClick={() => updateDiamondRapPct(stone.id, safePct)}
-                            className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
-                          >
-                            Apply %
-                          </button>
-                        ) : canTrade ? (
-                          <button
-                            type="button"
-                            id="use-detail-rap-pct-offer-btn"
-                            onClick={() => {
-                              setOfferAmount(String(previewTotal));
-                              setOfferSubmitted(false);
-                              showToast(
-                                `Applied ${safePct > 0 ? `+${safePct}` : safePct}% (${formatMoney(previewTotal, currency)}) to Offer`
-                              );
-                              window.setTimeout(() => {
-                                offerInputRef.current?.scrollIntoView({
-                                  behavior: 'smooth',
-                                  block: 'center',
-                                });
-                                offerInputRef.current?.focus();
-                              }, 60);
-                            }}
-                            className="shrink-0 px-3 py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-light-primary-container"
-                          >
-                            Use %
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-            </>
+            </div>
           ) : (
             <div className="pt-2 flex items-center justify-between gap-2">
               <span className="font-label text-label-lg text-light-primary">

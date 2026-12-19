@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { isAdminOnlyScreen, isAdminPortalMode } from '../config/portalConfig';
 import {
   ActiveHold,
   AdminMasterStockRow,
@@ -1619,8 +1620,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [toast]);
 
   const navigateTo = (next: ScreenId) => {
-    setScreen(next);
-    setHistory((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
+    const safeNext: ScreenId =
+      !isAdminPortalMode() && isAdminOnlyScreen(next)
+        ? userRole === 'buyer'
+          ? 'diamond-search-criteria'
+          : 'sign-in'
+        : next;
+    setScreen(safeNext);
+    setHistory((prev) => (prev[prev.length - 1] === safeNext ? prev : [...prev, safeNext]));
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1832,7 +1839,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
+    const portalMode = isAdminPortalMode();
+
     if (matched) {
+      if (!portalMode && (matched.role === 'admin' || matched.role === 'supplier')) {
+        return {
+          ok: false,
+          error: 'Admin and Supplier accounts must sign in on the Admin & Supplier Portal webpage.',
+        };
+      }
+      if (portalMode && matched.role === 'buyer') {
+        return {
+          ok: false,
+          error: 'Buyer accounts must sign in on the main Buyer app.',
+        };
+      }
       if (matched.password && matched.password !== password) {
         return { ok: false, error: 'Invalid credentials. Please check your User ID or Password.' };
       }
@@ -1854,6 +1875,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (lower === 'admin') {
+      if (!portalMode) {
+        return {
+          ok: false,
+          error: 'Admin and Supplier accounts must sign in on the Admin & Supplier Portal webpage.',
+        };
+      }
       setUserRole('admin');
       setCurrentUserId('admin');
       navigateTo('admin-profile');

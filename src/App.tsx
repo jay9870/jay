@@ -4,6 +4,7 @@ import { CertPreviewModal } from './components/CertPreviewModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HoldDurationModal } from './components/HoldDurationModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { isAdminPortalMode } from './config/portalConfig';
 import { AppProvider, useApp } from './context/AppContext';
 import { AdminConsoleScreen } from './screens/AdminConsoleScreen';
 import { AdminKycApprovalsScreen } from './screens/AdminKycApprovalsScreen';
@@ -24,19 +25,21 @@ import { JewelleryInventoryScreen } from './screens/JewelleryInventoryScreen';
 import { JewellerySearchCriteriaScreen } from './screens/JewellerySearchCriteriaScreen';
 import { KycVerificationScreen } from './screens/KycVerificationScreen';
 import { MemosConsignmentsScreen } from './screens/MemosConsignmentsScreen';
+import { PortalSignInScreen } from './screens/PortalSignInScreen';
 import { SignInScreen } from './screens/SignInScreen';
 import { SupplierPortalScreen } from './screens/SupplierPortalScreen';
 import { WatchlistScreen } from './screens/WatchlistScreen';
 
 const AppRouter: React.FC = () => {
   const { screen, toast } = useApp();
+  const isPortal = isAdminPortalMode();
 
   const renderScreen = () => {
     switch (screen) {
       case 'sign-in':
-        return <SignInScreen />;
+        return isPortal ? <PortalSignInScreen /> : <SignInScreen />;
       case 'kyc-verification':
-        return <KycVerificationScreen />;
+        return isPortal ? <PortalSignInScreen /> : <KycVerificationScreen />;
       case 'contact-us':
         return <ContactUsScreen />;
       case 'diamond-search-criteria':
@@ -68,17 +71,17 @@ const AppRouter: React.FC = () => {
       case 'bag':
         return <BagScreen />;
       case 'admin-profile':
-        return <AdminProfileScreen />;
+        return isPortal ? <AdminProfileScreen /> : <SignInScreen />;
       case 'admin-console':
-        return <AdminConsoleScreen />;
+        return isPortal ? <AdminConsoleScreen /> : <SignInScreen />;
       case 'admin-kyc':
-        return <AdminKycApprovalsScreen />;
+        return isPortal ? <AdminKycApprovalsScreen /> : <SignInScreen />;
       case 'admin-markup':
-        return <AdminMarkupScreen />;
+        return isPortal ? <AdminMarkupScreen /> : <SignInScreen />;
       case 'supplier-portal':
-        return <SupplierPortalScreen />;
+        return isPortal ? <SupplierPortalScreen /> : <SignInScreen />;
       default:
-        return <SignInScreen />;
+        return isPortal ? <PortalSignInScreen /> : <SignInScreen />;
     }
   };
 

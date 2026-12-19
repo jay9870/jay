@@ -4,6 +4,7 @@ import { ASSETS } from '../data/inventory';
 import { LanguageCode } from '../types';
 import { AssetImage } from '../components/AssetImage';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { getAdminPortalUrl } from '../config/portalConfig';
 
 export const SignInScreen: React.FC = () => {
   const { signIn, navigateTo, language, setLanguage, t } = useApp();
@@ -131,7 +132,17 @@ export const SignInScreen: React.FC = () => {
                 <span className="material-symbols-outlined text-title-md text-light-error shrink-0" aria-hidden="true">
                   error
                 </span>
-                <p className="font-body text-label-sm text-light-on-error-container">{errorMsg}</p>
+                <div className="flex flex-col gap-1">
+                  <p className="font-body text-label-sm text-light-on-error-container">{errorMsg}</p>
+                  {errorMsg.includes('Admin & Supplier Portal') && (
+                    <a
+                      href={getAdminPortalUrl()}
+                      className="font-label text-label-sm text-light-primary underline w-fit"
+                    >
+                      Open Admin &amp; Supplier Portal
+                    </a>
+                  )}
+                </div>
               </div>
             )}
 

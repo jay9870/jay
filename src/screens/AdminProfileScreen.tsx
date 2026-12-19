@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AssetImage } from '../components/AssetImage';
 import { BottomNav } from '../components/BottomNav';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { getAdminPortalUrl, getCustomerAppUrl } from '../config/portalConfig';
 import { ASSETS, useApp } from '../context/AppContext';
 import { CURRENCY_RATES, LANGUAGE_LABELS } from '../data/i18n';
 import { CurrencyCode, LanguageCode } from '../types';
@@ -581,10 +582,10 @@ export const AdminProfileScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={async () => {
-                    const liveUrl = 'https://ais-pre-apadvp2gxgmizgytke553k-246093298378.europe-west2.run.app';
+                    const liveUrl = getCustomerAppUrl();
                     try {
                       await navigator.clipboard.writeText(liveUrl);
-                      showToast('Shared live link copied');
+                      showToast('Buyer app link copied');
                     } catch {
                       showToast(liveUrl);
                     }
@@ -594,7 +595,25 @@ export const AdminProfileScreen: React.FC = () => {
                   <span className="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">
                     content_copy
                   </span>
-                  <span>Copy Shared Link</span>
+                  <span>Copy Buyer App Link</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const portalUrl = getAdminPortalUrl();
+                    try {
+                      await navigator.clipboard.writeText(portalUrl);
+                      showToast('Admin & Supplier Portal link copied');
+                    } catch {
+                      showToast(portalUrl);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded border border-light-outline-variant bg-light-surface px-2.5 py-1 font-label text-label-sm text-light-on-surface hover:border-light-primary"
+                >
+                  <span className="material-symbols-outlined text-[15px] text-light-primary" aria-hidden="true">
+                    admin_panel_settings
+                  </span>
+                  <span>Copy Portal Link</span>
                 </button>
               </div>
             )}

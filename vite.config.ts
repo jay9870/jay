@@ -10,6 +10,43 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      {
+        name: 'admin-portal-route-rewrite',
+        configureServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            const rawUrl = req.url || '';
+            const cleanPath = rawUrl.split('?')[0].toLowerCase();
+            if (
+              cleanPath === '/admin' ||
+              cleanPath === '/admin/' ||
+              cleanPath === '/supplier' ||
+              cleanPath === '/supplier/' ||
+              cleanPath === '/portal' ||
+              cleanPath === '/portal/'
+            ) {
+              req.url = '/admin.html' + (rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?')) : '');
+            }
+            next();
+          });
+        },
+        configurePreviewServer(server) {
+          server.middlewares.use((req, _res, next) => {
+            const rawUrl = req.url || '';
+            const cleanPath = rawUrl.split('?')[0].toLowerCase();
+            if (
+              cleanPath === '/admin' ||
+              cleanPath === '/admin/' ||
+              cleanPath === '/supplier' ||
+              cleanPath === '/supplier/' ||
+              cleanPath === '/portal' ||
+              cleanPath === '/portal/'
+            ) {
+              req.url = '/admin.html' + (rawUrl.includes('?') ? rawUrl.slice(rawUrl.indexOf('?')) : '');
+            }
+            next();
+          });
+        },
+      },
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
@@ -49,6 +86,7 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          navigateFallbackDenylist: [/^\/admin/, /^\/supplier/, /^\/portal/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -104,6 +142,14 @@ export default defineConfig(() => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, 'index.html'),
+          admin: path.resolve(__dirname, 'admin.html'),
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
